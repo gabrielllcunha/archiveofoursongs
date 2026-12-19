@@ -83,14 +83,79 @@
   justify-content: flex-end;
 }
 
+.accountActions {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
 .actionButton {
   border: 1px solid rgba(255, 255, 255, 0.3);
+}
+
+.dangerButton {
+  border-style: solid;
+}
+
+.exportTrigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 8px 20px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 8px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.95);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.exportTrigger:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.exportTrigger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.popoverItem {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.9);
+  cursor: pointer;
+  padding: 8px 10px;
+  border-radius: 8px;
+  text-align: left;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.popoverItem:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.popoverItem:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .error {
   margin: 0;
   color: #fca5a5;
   font-size: 0.82rem;
+}
+
+.exportStatus {
+  margin: 0;
+  font-size: 0.82rem;
+  color: rgba(255, 255, 255, 0.72);
 }
 
 .loadingRow {

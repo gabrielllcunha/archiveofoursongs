@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Button, Dialog, Spinner } from "@/components";
+import { Button, Dialog, Popover, Spinner } from "@/components";
 import { authenticatedFetch, performUnauthorizedLogout, UnauthorizedSessionError } from "@/utils/authenticatedFetch";
 import { clearUserLocalData } from "@/services/storage/clearUserLocalData";
+import { secretPagesStorage } from "@/services/secretPagesStorage";
+import { downloadSecretNotesExport, type SecretNotesExportFormat } from "@/utils/exportSecretNotes";
 import styles from "./styles.module.scss";
 
 interface ModalUserAboutProps {
@@ -34,12 +36,20 @@ export function ModalUserAbout({ username, open, onOpenChange }: ModalUserAboutP
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState("");
+  const [exportBusy, setExportBusy] = useState(false);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [exportMessage, setExportMessage] = useState("");
+  const [exportError, setExportError] = useState("");
 
   const resetState = useCallback(() => {
     setConfirmDelete(false);
     setDeleteBusy(false);
     setDeleteError("");
     setProfileError("");
+    setExportBusy(false);
+    setExportMenuOpen(false);
+    setExportMessage("");
+    setExportError("");
   }, []);
 
   const handleOpenChange = useCallback(
@@ -90,6 +100,33 @@ export function ModalUserAbout({ username, open, onOpenChange }: ModalUserAboutP
   }, [open]);
 
   const displayUsername = profile?.lastfm_username ?? username;
+
+  const handleExportNotes = async (format: SecretNotesExportFormat) => {
+    setExportBusy(true);
+    setExportMessage("");
+    setExportError("");
+    try {
+      const { notes, undecryptableCount } = await secretPagesStorage.collectWrittenNotes(displayUsername);
+      if (notes.length === 0) {
+        setExportMenuOpen(false);
+        setExportMessage(undecryptableCount > 0 ? "No readable notes to export." : "No written notes to export.");
+        return;
+      }
+      downloadSecretNotesExport(notes, format);
+      setExportMenuOpen(false);
+      const exportedLabel = notes.length === 1 ? "1 note" : `${notes.length} notes`;
+      setExportMessage(
+        undecryptableCount > 0
+          ? `Exported ${exportedLabel}. ${undecryptableCount} ${undecryptableCount === 1 ? "note" : "notes"} could not be decrypted.`
+          : `Exported ${exportedLabel}.`
+      );
+    } catch (error) {
+      if (error instanceof UnauthorizedSessionError) return;
+      setExportError("Could not export your notes");
+    } finally {
+      setExportBusy(false);
+    }
+  };
 
   const handleDeleteData = async () => {
     setDeleteBusy(true);
@@ -148,9 +185,16 @@ export function ModalUserAbout({ username, open, onOpenChange }: ModalUserAboutP
           private notes.
         </p>
         <p className={styles.legalText}>
-          You stay in control: you can sign out at any time, and permanently remove all data linked
-          to your account from our servers using the option below.
+          You stay in control: you can sign out at any time, export the text of every month that
+          has a note, and permanently remove all data linked to your account from our servers using
+          the options below.
         </p>
+        <p className={styles.legalText}>
+          The export includes only the months that have written text. You can download Markdown or
+          Excel. The file is not encrypted.
+        </p>
+        {exportMessage && <p className={styles.exportStatus}>{exportMessage}</p>}
+        {exportError && <p className={styles.error}>{exportError}</p>}
         <p className={styles.legalText}>
           See our{" "}
           <Link
@@ -200,12 +244,38 @@ export function ModalUserAbout({ username, open, onOpenChange }: ModalUserAboutP
           </div>
         </div>
       ) : (
-        <div className={styles.actions}>
+        <div className={styles.accountActions}>
+          <Popover
+            side="bottom"
+            align="start"
+            portal={false}
+            open={exportMenuOpen}
+            onOpenChange={(nextOpen) => {
+              setExportMenuOpen(nextOpen);
+              if (nextOpen) {
+                setExportMessage("");
+                setExportError("");
+              }
+            }}
+            trigger={
+              <button
+                type="button"
+                className={styles.exportTrigger}
+                disabled={exportBusy || deleteBusy || profileLoading}
+              >
+                {exportBusy ? "Exporting…" : "Export notes"}
+              </button>
+            }
+          >
+            <button type="button" className={styles.popoverItem} onClick={() => void handleExportNotes("markdown")} disabled={exportBusy}>Markdown</button>
+            <button type="button" className={styles.popoverItem} onClick={() => void handleExportNotes("xlsx")} disabled={exportBusy}>Excel</button>
+          </Popover>
           <Button
             variant="danger"
             size="small"
+            className={styles.dangerButton}
             onClick={() => setConfirmDelete(true)}
-            disabled={profileLoading || deleteBusy}
+            disabled={profileLoading || deleteBusy || exportBusy}
           >
             Delete my data
           </Button>

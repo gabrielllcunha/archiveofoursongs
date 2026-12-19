@@ -70,6 +70,41 @@ export async function getSecretPageRecord(
   }
 }
 
+export async function listSecretPageRecords(
+  lastfmUsername: string
+): Promise<Array<{ year: number; month: string; content: string }>> {
+  try {
+    const db = await openArchiveDb();
+    const prefix = `${lastfmUsername}::`;
+    const rows = await new Promise<Array<{ key: IDBValidKey; value: unknown }>>((resolve, reject) => {
+      const tx = db.transaction(STORE_SECRET_PAGES, 'readonly');
+      const store = tx.objectStore(STORE_SECRET_PAGES);
+      const keysReq = store.getAllKeys();
+      const valuesReq = store.getAll();
+      tx.onerror = () => reject(tx.error ?? new Error('IDB list failed'));
+      tx.oncomplete = () => {
+        const keys = keysReq.result ?? [];
+        const values = valuesReq.result ?? [];
+        resolve(keys.map((key, index) => ({ key, value: values[index] })));
+      };
+    });
+    const listed: Array<{ year: number; month: string; content: string }> = [];
+    for (const row of rows) {
+      if (typeof row.key !== 'string' || !row.key.startsWith(prefix)) continue;
+      const rest = row.key.slice(prefix.length);
+      const sep = rest.indexOf('::');
+      if (sep <= 0) continue;
+      const year = Number(rest.slice(0, sep));
+      const month = rest.slice(sep + 2);
+      if (!Number.isFinite(year) || !month) continue;
+      listed.push({ year, month, content: normalize(row.value).content });
+    }
+    return listed;
+  } catch {
+    return [];
+  }
+}
+
 export async function storeSecretPageRecord(
   lastfmUsername: string,
   year: number,

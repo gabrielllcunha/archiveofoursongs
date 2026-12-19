@@ -146,6 +146,12 @@ async function fetchSupabaseSecretPage(
   };
 }
 
+export type WrittenSecretNote = {
+  year: number;
+  month: string;
+  content: string;
+};
+
 async function fetchSupabaseSecretPagesForYear(year: number): Promise<Array<{ month: string; record: SecretPageRecord; rawEncryptedContent: string | null; needsReencryptWithSyncKey: boolean }>> {
   if (!supabase) return [];
   const userId = await requireSessionUserId();
@@ -726,5 +732,90 @@ export const secretPagesStorage = {
 
   clearSessionCache() {
     clearSecretPageSessionCache();
+  },
+
+  async collectWrittenNotes(lastfmUsername: string): Promise<{ notes: WrittenSecretNote[]; undecryptableCount: number }> {
+    const byKey = new Map<string, { year: number; month: string; content: string; decryptFailed: boolean }>();
+    const noteKey = (year: number, month: string) => `${year}::${month}`;
+
+    if (supabase) {
+      try {
+        const userId = await requireSessionUserId();
+        await ensureSecretPagesKeyMaterial();
+        const { data, error } = await supabase
+          .from('secret_pages')
+          .select('year, month, content')
+          .eq('user_id', userId);
+        if (error) throw error;
+        const rows = data ?? [];
+        await Promise.all(rows.map(async (row) => {
+          const year = typeof row.year === 'number' ? row.year : Number(row.year);
+          const month = typeof row.month === 'string' ? row.month : '';
+          if (!Number.isFinite(year) || !month) return;
+          const rawContent = typeof row.content === 'string' ? row.content : '';
+          const decrypted = await decryptSecretPageContentDetailed(userId, rawContent);
+          byKey.set(noteKey(year, month), {
+            year,
+            month,
+            content: decrypted.decryptFailed ? '' : decrypted.plaintext,
+            decryptFailed: decrypted.decryptFailed,
+          });
+        }));
+      } catch (error) {
+        if (error instanceof UnauthorizedSessionError) throw error;
+      }
+    }
+
+    if (isBrowserIndexedDbAvailable()) {
+      const localRows = await idbSecretPages.listSecretPageRecords(lastfmUsername);
+      for (const row of localRows) {
+        const key = noteKey(row.year, row.month);
+        const existing = byKey.get(key);
+        if (!existing) {
+          byKey.set(key, { year: row.year, month: row.month, content: row.content, decryptFailed: false });
+          continue;
+        }
+        if (!existing.decryptFailed && !storedContentIsNonEmpty(existing.content) && storedContentIsNonEmpty(row.content)) {
+          byKey.set(key, { ...existing, content: row.content });
+        }
+      }
+    }
+
+    const years = new Set<number>();
+    byKey.forEach((entry) => years.add(entry.year));
+    years.forEach((year) => {
+      if (!isSecretPageYearLoaded(lastfmUsername, year)) return;
+      for (const month of SECRET_PAGE_MONTHS) {
+        const peeked = peekCachedSecretPage(lastfmUsername, year, month);
+        const key = noteKey(year, month);
+        if (!peeked) {
+          byKey.delete(key);
+          continue;
+        }
+        byKey.set(key, {
+          year,
+          month,
+          content: peeked.decryptFailed ? '' : peeked.content,
+          decryptFailed: Boolean(peeked.decryptFailed),
+        });
+      }
+    });
+
+    const monthOrder = new Map<string, number>(SECRET_PAGE_MONTHS.map((month, index) => [month, index]));
+    const notes: WrittenSecretNote[] = [];
+    let undecryptableCount = 0;
+    byKey.forEach((entry) => {
+      if (entry.decryptFailed) {
+        undecryptableCount += 1;
+        return;
+      }
+      if (!storedContentIsNonEmpty(entry.content)) return;
+      notes.push({ year: entry.year, month: entry.month, content: entry.content });
+    });
+    notes.sort((a, b) => {
+      if (a.year !== b.year) return a.year - b.year;
+      return (monthOrder.get(a.month) ?? 99) - (monthOrder.get(b.month) ?? 99);
+    });
+    return { notes, undecryptableCount };
   },
 };
