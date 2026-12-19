@@ -15,7 +15,7 @@ import {
   parseYoutubeSoundtrackId,
   type SoundtrackSource,
 } from "@/utils/soundtrackSource";
-import { InlineMarkdown, Skeleton, Spinner, useToast } from "@/components";
+import { Button, InlineMarkdown, Skeleton, Spinner, useToast } from "@/components";
 import { Dialog } from "../Dialog";
 import { shouldIgnoreDialogDismiss } from "../Toast/dismissGuard";
 import { ExternalSoundtrackPlayer } from "./ExternalSoundtrackPlayer";
@@ -65,6 +65,11 @@ function pageKeyYearMonth(pageKey: string): { year: number; month: string } | nu
 function isMonthSwipeIgnoredTarget(target: EventTarget | null) {
   if (!(target instanceof Element)) return false;
   return Boolean(target.closest("button, input, textarea, select, a"));
+}
+
+function normalizeCoverUrl(url: string | null | undefined): string | null {
+  const trimmed = typeof url === "string" ? url.trim() : "";
+  return trimmed ? trimmed : null;
 }
 
 function waitMs(ms: number) {
@@ -397,6 +402,7 @@ export function ModalExtraContent({
   const editingRef = useRef(false);
   editingRef.current = editing;
   const [albumEntries, setAlbumEntries] = useState<Album[]>(albums);
+  const [albumEntriesYear, setAlbumEntriesYear] = useState(year);
   const [imageLoading, setImageLoading] = useState(false);
   const [audioSrc, setAudioSrc] = useState<string | null>(null);
   const [audioReloadNonce, setAudioReloadNonce] = useState(0);
@@ -414,8 +420,12 @@ export function ModalExtraContent({
   }>({ hasTrack: false, filename: null, startSeconds: 0, source: null, externalId: null });
   const [startTimeDraft, setStartTimeDraft] = useState("0:00");
   const [chooserOpen, setChooserOpen] = useState(false);
+  const [confirmEraseNote, setConfirmEraseNote] = useState(false);
+  const [eraseNoteBusy, setEraseNoteBusy] = useState(false);
   const [soundtrackPlaying, setSoundtrackPlaying] = useState(false);
-  const [islandAccent, setIslandAccent] = useState<string | null>(null);
+  const [islandAccent, setIslandAccent] = useState<{ url: string; color: string } | null>(null);
+  const [renderedSoundtrackKey, setRenderedSoundtrackKey] = useState("");
+  const [loadedSoundtrackKey, setLoadedSoundtrackKey] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const debounceRef = useRef<number | null>(null);
   const startTimeDebounceRef = useRef<number | null>(null);
@@ -427,7 +437,7 @@ export function ModalExtraContent({
   }, []);
   const keyboardFocusAnchorRef = useRef<HTMLDivElement | null>(null);
   const viewRevisionRef = useRef(0);
-  const islandAccentRequestRef = useRef(0);
+  const islandAccentUrlRef = useRef<string | null>(null);
   const appliedPageSignatureRef = useRef("");
   const decryptFailedRef = useRef(false);
   const contentLoadedKeyRef = useRef<string | null>(null);
@@ -440,8 +450,21 @@ export function ModalExtraContent({
 
   const resolvedMonthIndex = open && pendingMonthIndex !== null ? pendingMonthIndex : selectedMonthIndex;
   const selectedMonth = months[resolvedMonthIndex];
+  const soundtrackPageKey = `${modalYear}:${selectedMonth}`;
+  if (renderedSoundtrackKey !== soundtrackPageKey) {
+    setRenderedSoundtrackKey(soundtrackPageKey);
+    setLoadedSoundtrackKey("");
+    setIslandAccent(null);
+    setSavedAlbumCoverUrl(null);
+    setSoundtrackPlaying(false);
+    setAudioUi({ hasTrack: false, filename: null, startSeconds: 0, source: null, externalId: null });
+  }
   const selectedAlbum = albumEntries.find((item) => item.month === selectedMonth);
-  const backgroundImageUrl = savedAlbumCoverUrl ?? selectedAlbum?.imageUrl ?? null;
+  const monthAlbumCoverUrl = albumEntriesYear === modalYear ? normalizeCoverUrl(selectedAlbum?.imageUrl) : null;
+  const backgroundImageUrl = normalizeCoverUrl(savedAlbumCoverUrl) ?? monthAlbumCoverUrl;
+  const peekedIslandAccent = backgroundImageUrl ? peekAlbumAccentColor(backgroundImageUrl) : null;
+  const islandAccentColor = peekedIslandAccent ?? (islandAccent && backgroundImageUrl && islandAccent.url === backgroundImageUrl ? islandAccent.color : null);
+  const soundtrackReady = loadedSoundtrackKey === soundtrackPageKey;
 
   contentRef.current = content;
   const displayAudioName = (audioUi.filename?.trim() || "Soundtrack").replace(/\s—\s/g, " - ");
@@ -496,7 +519,8 @@ export function ModalExtraContent({
     loadedHadContentRef.current = Boolean(rec.content.trim()) || Boolean(rec.decryptFailed);
     lastSavedContentRef.current = rec.content;
     setContent(rec.content);
-    setSavedAlbumCoverUrl(rec.album_cover_url);
+    setSavedAlbumCoverUrl(normalizeCoverUrl(rec.album_cover_url));
+    setLoadedSoundtrackKey(`${modalYear}:${selectedMonth}`);
     const hasBlob = Boolean(rec.audio_blob && rec.audio_blob.byteLength > 0);
     const source = getSoundtrackSource(rec.audio_storage_path, hasBlob);
     const startSec = typeof rec.audio_start_seconds === "number" && Number.isFinite(rec.audio_start_seconds) ? Math.max(0, rec.audio_start_seconds) : 0;
@@ -515,8 +539,18 @@ export function ModalExtraContent({
   useEffect(() => {
     const username = localStorage.getItem("lastfm_username");
     if (!username) return;
-    void secretPagesStorage.prefetchYear(username, modalYear);
-  }, [modalYear]);
+    let cancelled = false;
+    void secretPagesStorage.prefetchYear(username, modalYear).then(() => {
+      if (cancelled) return;
+      for (const month of months) {
+        const cover = normalizeCoverUrl(secretPagesStorage.peekSecretPage(username, modalYear, month)?.album_cover_url);
+        if (cover) void extractAlbumAccentColor(cover);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [modalYear, months]);
 
   useEffect(() => {
     return secretPagesStorage.subscribe(() => {
@@ -545,9 +579,13 @@ export function ModalExtraContent({
       .then((data) => {
         if (cancelled || yearToLoad !== modalYearRef.current) return;
         setAlbumEntries(data && data.length > 0 ? (data as Album[]) : []);
+        setAlbumEntriesYear(yearToLoad);
       })
       .catch(() => {
-        if (!cancelled && yearToLoad === modalYearRef.current) setAlbumEntries([]);
+        if (!cancelled && yearToLoad === modalYearRef.current) {
+          setAlbumEntries([]);
+          setAlbumEntriesYear(yearToLoad);
+        }
       });
 
     return () => {
@@ -572,10 +610,20 @@ export function ModalExtraContent({
   useLayoutEffect(() => {
     if (modalYear === year) {
       setAlbumEntries(albums);
+      setAlbumEntriesYear(year);
       return;
     }
     setAlbumEntries([]);
+    setAlbumEntriesYear(modalYear);
   }, [albums, modalYear, year]);
+
+  useEffect(() => {
+    if (albumEntriesYear !== modalYear) return;
+    for (const album of albumEntries) {
+      const cover = normalizeCoverUrl(album.imageUrl);
+      if (cover) void extractAlbumAccentColor(cover);
+    }
+  }, [albumEntries, albumEntriesYear, modalYear]);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -598,17 +646,18 @@ export function ModalExtraContent({
     const username = localStorage.getItem("lastfm_username");
     const cached = open && username ? secretPagesStorage.peekSecretPage(username, modalYear, selectedMonth) : null;
     setEditing(false);
+    setConfirmEraseNote(false);
+    setEraseNoteBusy(false);
     setUploadError(null);
     setSoundtrackPlaying(false);
-    islandAccentRequestRef.current += 1;
     if (cached) {
       applyLoadedSecretPage(cached, viewRevisionRef.current);
       const peekedUrl = secretPagesStorage.peekAudioPlaybackUrl(modalYear, selectedMonth, cached);
-      setIslandAccent(cached.album_cover_url ? peekAlbumAccentColor(cached.album_cover_url) : null);
       setAudioSrc(peekedUrl);
       setImageLoading(false);
       return;
     }
+    setLoadedSoundtrackKey("");
     setIslandAccent(null);
     decryptFailedRef.current = false;
     contentLoadedKeyRef.current = null;
@@ -639,6 +688,7 @@ export function ModalExtraContent({
     if (!username) {
       setContent("");
       setSavedAlbumCoverUrl(null);
+      setLoadedSoundtrackKey("");
       setAudioSrc(null);
       setAudioUi({ hasTrack: false, filename: null, startSeconds: 0, source: null, externalId: null });
       setStartTimeDraft("0:00");
@@ -749,29 +799,29 @@ export function ModalExtraContent({
   }, [backgroundImageUrl, modalYear, selectedMonth]);
 
   useEffect(() => {
-    if (!audioUi.hasTrack || !backgroundImageUrl) {
+    if (!open || !soundtrackReady || !audioUi.hasTrack || !backgroundImageUrl) {
+      islandAccentUrlRef.current = null;
       setIslandAccent(null);
       return;
     }
     const imageUrl = backgroundImageUrl;
+    islandAccentUrlRef.current = imageUrl;
     const cachedAccent = peekAlbumAccentColor(imageUrl);
     if (cachedAccent) {
-      setIslandAccent(cachedAccent);
+      setIslandAccent({ url: imageUrl, color: cachedAccent });
       return;
     }
-    const requestId = ++islandAccentRequestRef.current;
+    setIslandAccent(null);
     let cancelled = false;
-    void extractAlbumAccentColor(imageUrl)
-      .then((accent) => {
-        if (cancelled || requestId !== islandAccentRequestRef.current || !accent) return;
-        setIslandAccent(accent);
-      })
-      .catch(() => undefined);
+    const applyAccent = (accent: string | null) => {
+      if (cancelled || islandAccentUrlRef.current !== imageUrl || !accent) return;
+      setIslandAccent({ url: imageUrl, color: accent });
+    };
+    void extractAlbumAccentColor(imageUrl).then(applyAccent).catch(() => undefined);
     return () => {
       cancelled = true;
-      islandAccentRequestRef.current += 1;
     };
-  }, [audioUi.hasTrack, backgroundImageUrl, modalYear, selectedMonth]);
+  }, [open, soundtrackReady, audioUi.hasTrack, backgroundImageUrl, modalYear, selectedMonth, audioReloadNonce]);
 
   useEffect(() => {
     if (!editing || !textareaRef.current) return;
@@ -780,24 +830,21 @@ export function ModalExtraContent({
     textareaRef.current.setSelectionRange(length, length);
   }, [editing]);
 
-  const saveContent = async (value: string) => {
+  const saveContent = async (value: string, options?: { allowEmpty?: boolean }) => {
     const username = localStorage.getItem("lastfm_username");
     if (!username) return;
     const pageKey = `${modalYear}:${selectedMonth}`;
     if (contentLoadedKeyRef.current !== pageKey) return;
     if (loadedRevisionRef.current !== viewRevisionRef.current) return;
     if (decryptFailedRef.current && !value.trim()) return;
-    if (!value.trim() && loadedHadContentRef.current) {
-      setContent(lastSavedContentRef.current);
-      return;
-    }
-    const cover = selectedAlbum?.imageUrl ?? null;
+    if (!value.trim() && loadedHadContentRef.current && !options?.allowEmpty) return;
+    const cover = monthAlbumCoverUrl ?? normalizeCoverUrl(savedAlbumCoverUrl);
     await secretPagesStorage.storeSecretPage(
       username,
       modalYear,
       selectedMonth,
-      { content: value, album_cover_url: cover },
-      { allowReplaceUnreadContent: Boolean(value.trim()) && decryptFailedRef.current }
+      cover ? { content: value, album_cover_url: cover } : { content: value },
+      { allowReplaceUnreadContent: Boolean(value.trim()) && decryptFailedRef.current, allowEmptyContent: Boolean(options?.allowEmpty) && !value.trim() }
     );
     if (decryptFailedRef.current && value.trim()) {
       decryptFailedRef.current = false;
@@ -806,8 +853,11 @@ export function ModalExtraContent({
     if (value.trim()) {
       loadedHadContentRef.current = true;
       lastSavedContentRef.current = value;
+    } else if (options?.allowEmpty) {
+      loadedHadContentRef.current = false;
+      lastSavedContentRef.current = "";
     }
-    setSavedAlbumCoverUrl(cover);
+    if (cover) setSavedAlbumCoverUrl(cover);
   };
 
   const saveAudioStartSeconds = useCallback(
@@ -837,8 +887,29 @@ export function ModalExtraContent({
       window.clearTimeout(debounceRef.current);
       debounceRef.current = null;
     }
+    if (!content.trim() && loadedHadContentRef.current && !decryptFailedRef.current) {
+      setConfirmEraseNote(true);
+      setEditing(false);
+      return;
+    }
     await saveContent(content);
     setEditing(false);
+  };
+
+  const cancelEraseNote = () => {
+    setConfirmEraseNote(false);
+    setContent(lastSavedContentRef.current);
+  };
+
+  const confirmEraseNoteSave = async () => {
+    setEraseNoteBusy(true);
+    try {
+      await saveContent("", { allowEmpty: true });
+      setContent("");
+      setConfirmEraseNote(false);
+    } finally {
+      setEraseNoteBusy(false);
+    }
   };
 
   const flushStartTime = useCallback(() => {
@@ -1108,11 +1179,12 @@ export function ModalExtraContent({
                   <span className={styles.monthYear}>{modalYear}</span>
                 </div>
                 <div className={styles.mediaRow}>
-                  {audioUi.hasTrack ? (
+                  {soundtrackReady && audioUi.hasTrack ? (
                     <div className={styles.soundtrackPlayer}>
                       <div
-                        className={`${styles.soundtrackIsland}${soundtrackPlaying ? ` ${styles.soundtrackIslandLive}` : ""}${islandAccent ? "" : ` ${styles.soundtrackIslandPending}`}`}
-                        style={{ "--island-accent": islandAccent ?? "255, 255, 255" } as CSSProperties}
+                        key={soundtrackPageKey}
+                        className={`${styles.soundtrackIsland}${soundtrackPlaying ? ` ${styles.soundtrackIslandLive}` : ""}${islandAccentColor ? "" : ` ${styles.soundtrackIslandPending}`}`}
+                        style={{ "--island-accent": islandAccentColor ?? "255, 255, 255" } as CSSProperties}
                       >
                         <div className={`${styles.islandArt}${soundtrackPlaying ? ` ${styles.islandArtLive}` : ""}`}>
                           {backgroundImageUrl ? (
@@ -1187,6 +1259,14 @@ export function ModalExtraContent({
                 </div>
                 {loadingContent ? (
                   <Skeleton className={styles.diarySkeleton} />
+                ) : confirmEraseNote ? (
+                  <div className={styles.diaryConfirm}>
+                    <p className={styles.diaryConfirmText}>Erase this note? The saved text for this month will be removed.</p>
+                    <div className={styles.diaryConfirmActions}>
+                      <Button variant="secondary" size="small" onClick={cancelEraseNote} disabled={eraseNoteBusy}>Cancel</Button>
+                      <Button variant="danger" size="small" onClick={() => void confirmEraseNoteSave()} disabled={eraseNoteBusy}>{eraseNoteBusy ? "Erasing…" : "Erase note"}</Button>
+                    </div>
+                  </div>
                 ) : editing ? (
                   <textarea
                     ref={textareaRef}

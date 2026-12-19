@@ -42,6 +42,7 @@ type CloudFetchResult = {
 
 type StoreSecretPageOptions = {
   allowReplaceUnreadContent?: boolean;
+  allowEmptyContent?: boolean;
 };
 
 function storedContentIsNonEmpty(value: string | null | undefined): boolean {
@@ -287,7 +288,7 @@ async function upsertSupabaseSecretPage(
   year: number,
   month: string,
   record: SecretPageRecord,
-  options?: { preserveEncryptedContent?: string | null; refuseContentWrite?: boolean }
+  options?: { preserveEncryptedContent?: string | null; refuseContentWrite?: boolean; allowEmptyContent?: boolean }
 ) {
   if (!supabase) throw new Error('Supabase is not configured');
   const userId = await requireSessionUserId();
@@ -311,7 +312,7 @@ async function upsertSupabaseSecretPage(
     contentForStorage = await encryptSecretPageContent(userId, record.content);
   }
 
-  if (!storedContentIsNonEmpty(contentForStorage) && storedContentIsNonEmpty(existingContent)) {
+  if (!options?.allowEmptyContent && !storedContentIsNonEmpty(contentForStorage) && storedContentIsNonEmpty(existingContent)) {
     contentForStorage = existingContent;
   }
 
@@ -466,10 +467,11 @@ export const secretPagesStorage = {
       const incomingContent = patch.content;
       const incomingEmpty = incomingContent === undefined || !incomingContent.trim();
       const refuseUnreadReplace = decryptFailed && !options?.allowReplaceUnreadContent;
-      if (cachedSlot.rawEncryptedContent && (incomingEmpty || refuseUnreadReplace)) {
+      const allowEmptyClear = Boolean(options?.allowEmptyContent) && patch.content !== undefined && !incomingContent?.trim() && !decryptFailed;
+      if (!allowEmptyClear && cachedSlot.rawEncryptedContent && (incomingEmpty || refuseUnreadReplace)) {
         preserveEncryptedContent = cachedSlot.rawEncryptedContent;
       }
-      if (incomingEmpty && storedContentIsNonEmpty(cachedSlot.rawEncryptedContent)) {
+      if (!allowEmptyClear && incomingEmpty && storedContentIsNonEmpty(cachedSlot.rawEncryptedContent)) {
         preserveEncryptedContent = cachedSlot.rawEncryptedContent;
       }
     } else if (supabase && !cloudUnreachable) {
@@ -482,10 +484,11 @@ export const secretPagesStorage = {
           const incomingContent = patch.content;
           const incomingEmpty = incomingContent === undefined || !incomingContent.trim();
           const refuseUnreadReplace = decryptFailed && !options?.allowReplaceUnreadContent;
-          if (fetched.rawEncryptedContent && (incomingEmpty || refuseUnreadReplace)) {
+          const allowEmptyClear = Boolean(options?.allowEmptyContent) && patch.content !== undefined && !incomingContent?.trim() && !decryptFailed;
+          if (!allowEmptyClear && fetched.rawEncryptedContent && (incomingEmpty || refuseUnreadReplace)) {
             preserveEncryptedContent = fetched.rawEncryptedContent;
           }
-          if (incomingEmpty && storedContentIsNonEmpty(fetched.rawEncryptedContent)) {
+          if (!allowEmptyClear && incomingEmpty && storedContentIsNonEmpty(fetched.rawEncryptedContent)) {
             preserveEncryptedContent = fetched.rawEncryptedContent;
           }
         }
@@ -518,8 +521,9 @@ export const secretPagesStorage = {
     const incomingEmpty = patch.content === undefined || !patch.content.trim();
     const contentBeforeGuard = patch.content;
     const refuseUnreadReplace = decryptFailed && !options?.allowReplaceUnreadContent;
-    const keepExistingText = incomingEmpty && patch.content !== undefined && (storedContentIsNonEmpty(existingRawContent) || storedContentIsNonEmpty(base.content));
-    if ((decryptFailed && incomingEmpty) || refuseUnreadReplace || (incomingEmpty && storedContentIsNonEmpty(existingRawContent)) || keepExistingText) {
+    const allowEmptyClear = Boolean(options?.allowEmptyContent) && patch.content !== undefined && !patch.content.trim() && !decryptFailed;
+    const keepExistingText = !allowEmptyClear && incomingEmpty && patch.content !== undefined && (storedContentIsNonEmpty(existingRawContent) || storedContentIsNonEmpty(base.content));
+    if ((decryptFailed && incomingEmpty) || refuseUnreadReplace || (!allowEmptyClear && incomingEmpty && storedContentIsNonEmpty(existingRawContent)) || keepExistingText) {
       const { content: _ignored, decryptFailed: _df, ...safePatch } = patch;
       patch = safePatch;
       if (Object.keys(patch).length === 0 && (preserveEncryptedContent || incomingEmpty)) {
@@ -552,7 +556,7 @@ export const secretPagesStorage = {
       year,
       month,
       next,
-      wroteNewPlaintext ? null : preserveEncryptedContent ?? undefined
+      wroteNewPlaintext || allowEmptyClear ? null : preserveEncryptedContent ?? undefined
     );
 
     if (decryptFailed && options?.allowReplaceUnreadContent && storedContentIsNonEmpty(patch.content)) {
@@ -569,6 +573,7 @@ export const secretPagesStorage = {
     const upsertOptions = {
       preserveEncryptedContent,
       refuseContentWrite: Boolean(preserveEncryptedContent) || refuseUnreadReplace,
+      allowEmptyContent: allowEmptyClear,
     };
 
     if (!isBrowserIndexedDbAvailable()) {

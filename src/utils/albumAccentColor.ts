@@ -90,33 +90,60 @@ function accentFromBitmap(bitmap: ImageBitmap): string | null {
 const accentInflight = new Map<string, Promise<string | null>>();
 
 export function peekAlbumAccentColor(imageUrl: string): string | null {
-  return accentCache.get(imageUrl) ?? null;
+  const key = imageUrl.trim();
+  return key ? accentCache.get(key) ?? null : null;
+}
+
+async function bitmapFromBlob(blob: Blob): Promise<ImageBitmap | null> {
+  try {
+    return await createImageBitmap(blob);
+  } catch {
+    const objectUrl = URL.createObjectURL(blob);
+    try {
+      const img = document.createElement("img");
+      img.src = objectUrl;
+      await img.decode();
+      return await createImageBitmap(img);
+    } catch {
+      return null;
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  }
 }
 
 async function loadAlbumAccentColor(imageUrl: string): Promise<string | null> {
   const res = await fetch(`/api/album-image?url=${encodeURIComponent(imageUrl)}`);
   if (!res.ok) return null;
   const blob = await res.blob();
-  if (!blob.type.startsWith("image/")) return null;
-  const bitmap = await createImageBitmap(blob);
+  const type = blob.type.toLowerCase();
+  if (type && !type.startsWith("image/") && type !== "application/octet-stream") return null;
+  const bitmap = await bitmapFromBlob(blob);
+  if (!bitmap) return null;
   const accent = accentFromBitmap(bitmap);
   bitmap.close();
   return accent;
 }
 
 export async function extractAlbumAccentColor(imageUrl: string): Promise<string | null> {
-  const cached = accentCache.get(imageUrl);
+  const key = imageUrl.trim();
+  if (!key) return null;
+  const cached = accentCache.get(key);
   if (cached) return cached;
-  const existing = accentInflight.get(imageUrl);
+  const existing = accentInflight.get(key);
   if (existing) return existing;
-  const job = loadAlbumAccentColor(imageUrl)
-    .then((accent) => {
-      if (accent) accentCache.set(imageUrl, accent);
-      return accent;
-    })
-    .finally(() => {
-      accentInflight.delete(imageUrl);
-    });
-  accentInflight.set(imageUrl, job);
+  const job = (async () => {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const accent = await loadAlbumAccentColor(key);
+      if (accent) {
+        accentCache.set(key, accent);
+        return accent;
+      }
+    }
+    return null;
+  })().finally(() => {
+    accentInflight.delete(key);
+  });
+  accentInflight.set(key, job);
   return job;
 }

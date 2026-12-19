@@ -6,19 +6,28 @@ const ALLOWED_HOSTS = [
   "lastfm-img2.akamaized.net",
 ];
 
-function isAllowedAlbumImageUrl(raw: string): boolean {
+function sniffImageType(buffer: Buffer): string | null {
+  if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return "image/jpeg";
+  if (buffer.length >= 8 && buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47) return "image/png";
+  if (buffer.length >= 6 && buffer[0] === 0x47 && buffer[1] === 0x49 && buffer[2] === 0x46) return "image/gif";
+  if (buffer.length >= 12 && buffer.toString("ascii", 0, 4) === "RIFF" && buffer.toString("ascii", 8, 12) === "WEBP") return "image/webp";
+  return null;
+}
+
+function parseAllowedAlbumImageUrl(raw: string): URL | null {
   let parsed: URL;
   try {
     parsed = new URL(raw);
   } catch {
-    return false;
+    return null;
   }
-  if (parsed.protocol !== "https:") return false;
+  if (parsed.protocol === "http:") parsed.protocol = "https:";
+  if (parsed.protocol !== "https:") return null;
   const host = parsed.hostname.toLowerCase();
-  if (ALLOWED_HOSTS.includes(host)) return true;
-  if (host.endsWith(".last.fm")) return true;
-  if (host.endsWith(".supabase.co")) return true;
-  return false;
+  if (ALLOWED_HOSTS.includes(host)) return parsed;
+  if (host.endsWith(".last.fm") || host.endsWith(".lst.fm")) return parsed;
+  if (host.endsWith(".supabase.co")) return parsed;
+  return null;
 }
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -27,23 +36,26 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   const url = typeof req.query.url === "string" ? req.query.url : "";
-  if (!url || !isAllowedAlbumImageUrl(url)) {
+  const parsed = url ? parseAllowedAlbumImageUrl(url) : null;
+  if (!parsed) {
     return res.status(400).json({ error: "Invalid image url" });
   }
 
-  const upstream = await fetch(url, { headers: { Accept: "image/*" } }).catch(() => null);
+  const upstream = await fetch(parsed.toString(), { headers: { Accept: "image/*" } }).catch(() => null);
   if (!upstream?.ok) {
     return res.status(502).json({ error: "Could not load image" });
-  }
-
-  const contentType = upstream.headers.get("content-type") || "image/jpeg";
-  if (!contentType.startsWith("image/")) {
-    return res.status(400).json({ error: "Not an image" });
   }
 
   const buffer = Buffer.from(await upstream.arrayBuffer());
   if (buffer.length < 16 || buffer.length > 4 * 1024 * 1024) {
     return res.status(400).json({ error: "Invalid image size" });
+  }
+
+  const sniffed = sniffImageType(buffer);
+  const headerType = upstream.headers.get("content-type") || "";
+  const contentType = headerType.startsWith("image/") ? headerType : sniffed;
+  if (!contentType) {
+    return res.status(400).json({ error: "Not an image" });
   }
 
   res.setHeader("Content-Type", contentType);

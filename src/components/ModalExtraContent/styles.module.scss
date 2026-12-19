@@ -487,6 +487,34 @@
   }
 }
 
+.diaryConfirm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 10px;
+  background: rgba(220, 38, 38, 0.08);
+  border: 1px solid rgba(220, 38, 38, 0.25);
+}
+
+.diaryConfirmText {
+  margin: 0;
+  font-size: 0.83rem;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.diaryConfirmActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+
+  button {
+    border-style: solid;
+  }
+}
+
 .diarySkeleton {
   flex: 1;
   min-height: 0;
