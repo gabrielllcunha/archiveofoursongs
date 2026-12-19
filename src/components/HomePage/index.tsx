@@ -46,6 +46,7 @@ export function HomePage() {
   const [extraModalOpen, setExtraModalOpen] = useState(false);
   const [extraModalPendingMonth, setExtraModalPendingMonth] = useState<number | null>(null);
   const albumPreview = useAlbumSoundtrackPreview(year, extraModalOpen);
+  const stopAlbumPreview = albumPreview.stopPreview;
   const [yearSelectRevision, setYearSelectRevision] = useState(0);
   const [viewTypeMenuOpen, setViewTypeMenuOpen] = useState(false);
 
@@ -452,7 +453,7 @@ export function HomePage() {
   useEffect(() => {
     if (!authenticatedWithLastfm) {
       secretPagesStorage.clearSessionCache();
-      albumPreview.stopPreview();
+      stopAlbumPreview();
       return;
     }
     const username = localStorage.getItem("lastfm_username");
@@ -468,7 +469,7 @@ export function HomePage() {
     return () => {
       cancelled = true;
     };
-  }, [albumPreview.stopPreview, authenticatedWithLastfm, currentYear, year]);
+  }, [stopAlbumPreview, authenticatedWithLastfm, currentYear, year]);
 
   useEffect(() => {
     secretPagesStorage.warmImages(albums.map((album) => album.imageUrl));
@@ -538,6 +539,7 @@ export function HomePage() {
                       ? () => albumPreview.handleAlbumHoverLeave(month)
                       : undefined
                   }
+                  playing={name === "albums" && activeTab === "albums" && albumPreview.previewMonth === month && albumPreview.playing && !albumPreview.paused}
                 />
               );
             })}

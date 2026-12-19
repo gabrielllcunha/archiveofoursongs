@@ -1,5 +1,6 @@
 import { ArchiveIcon, ChevronLeftIcon, ChevronRightIcon, Cross2Icon, ImageIcon } from "@radix-ui/react-icons";
 import { HiOutlineMusicNote, HiPause, HiPlay } from "react-icons/hi";
+import { FaSpotify, FaYoutube } from "react-icons/fa";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Image from "next/image";
 import { Album } from "@/models";
@@ -1297,20 +1298,31 @@ export function ModalExtraContent({
                       </div>
                       <div className={styles.startTimeBridge} aria-hidden />
                       <div className={styles.startTimeTooltip} role="tooltip">
-                        <label className={styles.startTimeLabel} htmlFor="secret-audio-start">
-                          First play starts at
-                        </label>
-                        <input
-                          id="secret-audio-start"
-                          type="text"
-                          className={styles.startTimeInput}
-                          value={startTimeDraft}
-                          onChange={(e) => handleStartTimeChange(e.target.value)}
-                          onBlur={() => flushStartTime()}
-                          placeholder="m:ss"
-                          inputMode="numeric"
-                          autoComplete="off"
-                        />
+                        {audioUi.source === "youtube" || audioUi.source === "spotify" ? (
+                          <span className={styles.startTimeSource}>
+                            Added by
+                            <span className={audioUi.source === "youtube" ? styles.startTimeSourceYoutube : styles.startTimeSourceSpotify}>
+                              {audioUi.source === "youtube" ? <FaYoutube className={styles.startTimeSourceIcon} aria-hidden /> : <FaSpotify className={styles.startTimeSourceIcon} aria-hidden />}
+                              {audioUi.source === "youtube" ? "YouTube" : "Spotify"}
+                            </span>
+                          </span>
+                        ) : null}
+                        <div className={styles.startTimeRow}>
+                          <label className={styles.startTimeLabel} htmlFor="secret-audio-start">
+                            First play starts at
+                          </label>
+                          <input
+                            id="secret-audio-start"
+                            type="text"
+                            className={styles.startTimeInput}
+                            value={startTimeDraft}
+                            onChange={(e) => handleStartTimeChange(e.target.value)}
+                            onBlur={() => flushStartTime()}
+                            placeholder="m:ss"
+                            inputMode="numeric"
+                            autoComplete="off"
+                          />
+                        </div>
                       </div>
                     </div>
                   ) : (

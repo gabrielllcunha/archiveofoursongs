@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { authenticatedFetch, UnauthorizedSessionError } from "@/utils/authenticatedFetch";
+import { attachSoundtrackAnalyser, detachSoundtrackAnalyser, prepareAnalysableAudioUrl, rememberOwnedAudioUrl, releaseAnalysableAudioUrl } from "@/utils/soundtrackPulse";
 import styles from "./styles.module.scss";
 
 type YoutubePlayer = {
@@ -213,6 +214,19 @@ async function resumeSpotifyPlayback() {
   }
 }
 
+function youtubePlayerHasApi(player: YoutubePlayer | null): player is YoutubePlayer {
+  return Boolean(player && typeof player.playVideo === "function" && typeof player.pauseVideo === "function");
+}
+
+function destroyYoutubePlayer(player: YoutubePlayer | null) {
+  if (!player) return;
+  try {
+    if (typeof player.stopVideo === "function") player.stopVideo();
+    if (typeof player.destroy === "function") player.destroy();
+  } catch {
+  }
+}
+
 function applyAudioStart(audio: HTMLAudioElement, startSeconds: number) {
   const startSec = Math.max(0, startSeconds);
   if (startSec <= 0) return;
@@ -233,13 +247,22 @@ async function playPreview(
   const res = await authenticatedFetch(`/api/spotify/preview?id=${encodeURIComponent(trackId)}`);
   const data = (await res.json().catch(() => ({}))) as { url?: string | null };
   if (!data.url) return false;
-  audio.src = data.url;
+  const prepared = await prepareAnalysableAudioUrl(data.url);
+  rememberOwnedAudioUrl(audio, prepared.url, prepared.owned);
+  audio.src = prepared.url;
   audio.loop = false;
   audio.onplay = () => onPlayingChange?.(true);
-  audio.onplaying = () => onPlayingChange?.(true);
-  audio.onpause = () => onPlayingChange?.(false);
+  audio.onplaying = () => {
+    onPlayingChange?.(true);
+    attachSoundtrackAnalyser(audio);
+  };
+  audio.onpause = () => {
+    onPlayingChange?.(false);
+    detachSoundtrackAnalyser(audio);
+  };
   audio.onended = () => {
     onPlayingChange?.(false);
+    detachSoundtrackAnalyser(audio);
     onEnded();
   };
   const seekOnReady = () => applyAudioStart(audio, startSeconds);
@@ -270,6 +293,8 @@ export function ExternalSoundtrackPlayer({ source, externalId, active, startSeco
   const hostRef = useRef<HTMLDivElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const youtubePlayerRef = useRef<YoutubePlayer | null>(null);
+  const youtubeReadyRef = useRef(false);
+  const pendingYoutubePlayRef = useRef(false);
   const spotifyPremiumRef = useRef(false);
   const ownerRef = useRef({});
   const pausedRef = useRef(paused);
@@ -294,6 +319,23 @@ export function ExternalSoundtrackPlayer({ source, externalId, active, startSeco
     spotifyOnPlaying = (playing) => onPlayingChangeRef.current?.(playing);
   };
 
+  const playYoutube = () => {
+    const player = youtubePlayerRef.current;
+    if (!youtubeReadyRef.current || !youtubePlayerHasApi(player)) {
+      pendingYoutubePlayRef.current = true;
+      return;
+    }
+    pendingYoutubePlayRef.current = false;
+    player.playVideo();
+  };
+
+  const pauseYoutube = () => {
+    pendingYoutubePlayRef.current = false;
+    const player = youtubePlayerRef.current;
+    if (!youtubeReadyRef.current || !youtubePlayerHasApi(player)) return;
+    player.pauseVideo();
+  };
+
   useEffect(() => {
     const host = hostRef.current;
     const audio = audioRef.current;
@@ -303,6 +345,8 @@ export function ExternalSoundtrackPlayer({ source, externalId, active, startSeco
         audio.pause();
         audio.removeAttribute("src");
         audio.load();
+        detachSoundtrackAnalyser(audio);
+        releaseAnalysableAudioUrl(audio);
       }
       pauseOwnedSpotify();
       onPlayingChangeRef.current?.(false);
@@ -311,6 +355,8 @@ export function ExternalSoundtrackPlayer({ source, externalId, active, startSeco
 
     let cancelled = false;
     youtubePlayerRef.current = null;
+    youtubeReadyRef.current = false;
+    pendingYoutubePlayRef.current = false;
     spotifyPremiumRef.current = false;
     claimSpotify();
 
@@ -331,9 +377,17 @@ export function ExternalSoundtrackPlayer({ source, externalId, active, startSeco
           playerVars: { autoplay: 1, controls: 0, rel: 0, modestbranding: 1, start: Math.floor(startSec) },
           events: {
             onReady: (event: { target: YoutubePlayer }) => {
-              if (startSec > 0) event.target.seekTo(startSec, true);
-              if (pausedRef.current) event.target.pauseVideo();
-              else event.target.playVideo();
+              if (cancelled) return;
+              youtubePlayerRef.current = event.target;
+              youtubeReadyRef.current = youtubePlayerHasApi(event.target);
+              if (startSec > 0 && typeof event.target.seekTo === "function") event.target.seekTo(startSec, true);
+              if (pausedRef.current) {
+                pendingYoutubePlayRef.current = false;
+                if (typeof event.target.pauseVideo === "function") event.target.pauseVideo();
+                return;
+              }
+              pendingYoutubePlayRef.current = false;
+              if (typeof event.target.playVideo === "function") event.target.playVideo();
             },
             onStateChange: (event: { data: number }) => {
               const data = event.data;
@@ -387,19 +441,22 @@ export function ExternalSoundtrackPlayer({ source, externalId, active, startSeco
     return () => {
       cancelled = true;
       onPlayingChangeRef.current?.(false);
-      try {
-        youtubePlayerRef.current?.stopVideo();
-        youtubePlayerRef.current?.destroy();
-      } catch {
-      }
+      destroyYoutubePlayer(youtubePlayerRef.current);
       youtubePlayerRef.current = null;
+      youtubeReadyRef.current = false;
+      pendingYoutubePlayRef.current = false;
       spotifyPremiumRef.current = false;
       pauseOwnedSpotify();
       if (audio) {
         audio.pause();
         audio.removeAttribute("src");
         audio.onended = null;
+        audio.onplaying = null;
+        audio.onpause = null;
+        audio.onplay = null;
         audio.load();
+        detachSoundtrackAnalyser(audio);
+        releaseAnalysableAudioUrl(audio);
       }
       host.replaceChildren();
     };
@@ -410,14 +467,14 @@ export function ExternalSoundtrackPlayer({ source, externalId, active, startSeco
     prevPausedRef.current = paused;
     if (!active || !source || !externalId) return;
     if (paused) {
-      youtubePlayerRef.current?.pauseVideo();
+      pauseYoutube();
       audioRef.current?.pause();
       if (spotifyPremiumRef.current) void pauseSpotifyPlayback();
       onPlayingChangeRef.current?.(false);
       return;
     }
     if (source === "youtube") {
-      youtubePlayerRef.current?.playVideo();
+      playYoutube();
       return;
     }
     if (spotifyPremiumRef.current) {
@@ -430,7 +487,7 @@ export function ExternalSoundtrackPlayer({ source, externalId, active, startSeco
   useEffect(() => {
     if (!playNonce || !active || pausedRef.current || !source || !externalId) return;
     if (source === "youtube") {
-      youtubePlayerRef.current?.playVideo();
+      playYoutube();
       return;
     }
     if (spotifyPremiumRef.current) {

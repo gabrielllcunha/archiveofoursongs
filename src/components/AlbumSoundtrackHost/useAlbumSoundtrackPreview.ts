@@ -158,6 +158,7 @@ export function useAlbumSoundtrackPreview(year: number, modalOpen: boolean) {
   } : null;
 
   const handoff = preview?.handedOff ? { year: preview.year, month: preview.month, playing: playing && !paused } : null;
+  const previewMonth = preview && !preview.handedOff ? preview.month : null;
   const isHandedOff = useCallback(() => Boolean(previewRef.current?.handedOff), []);
 
   return {
@@ -167,6 +168,7 @@ export function useAlbumSoundtrackPreview(year: number, modalOpen: boolean) {
     endedNonce,
     handoff,
     playing,
+    previewMonth,
     isHandedOff,
     stopPreview,
     handleAlbumHoverEnter,

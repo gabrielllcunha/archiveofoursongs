@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { ExternalSoundtrackPlayer } from "../ModalExtraContent/ExternalSoundtrackPlayer";
 import type { SoundtrackSource } from "@/utils/soundtrackSource";
+import { attachSoundtrackAnalyser, detachSoundtrackAnalyser, prepareAnalysableAudioUrl, rememberOwnedAudioUrl, releaseAnalysableAudioUrl } from "@/utils/soundtrackPulse";
 import styles from "./styles.module.scss";
 
 export type AlbumSoundtrackSession = {
@@ -41,6 +42,8 @@ export function AlbumSoundtrackHost({ session, paused, playNonce, onPlayingChang
         el.pause();
         el.removeAttribute("src");
         el.load();
+        detachSoundtrackAnalyser(el);
+        releaseAnalysableAudioUrl(el);
       }
       if (!externalSource) onPlayingChangeRef.current(false);
       return;
@@ -60,6 +63,7 @@ export function AlbumSoundtrackHost({ session, paused, playNonce, onPlayingChang
         el.pause();
         return;
       }
+      attachSoundtrackAnalyser(el);
       void el.play().catch(() => {
         if (stopped) return;
         el.addEventListener("canplay", () => {
@@ -73,26 +77,43 @@ export function AlbumSoundtrackHost({ session, paused, playNonce, onPlayingChang
       onEndedRef.current();
     };
     const syncPlaying = () => onPlayingChangeRef.current(!el.paused && !el.ended);
+    const onPlaying = () => {
+      syncPlaying();
+      attachSoundtrackAnalyser(el);
+    };
+    const onPause = () => {
+      syncPlaying();
+      detachSoundtrackAnalyser(el);
+    };
 
     el.loop = false;
-    el.src = session.fileUrl;
-    el.load();
     el.addEventListener("ended", onEndedEvent);
-    el.addEventListener("playing", syncPlaying);
-    el.addEventListener("pause", syncPlaying);
+    el.addEventListener("playing", onPlaying);
+    el.addEventListener("pause", onPause);
     el.addEventListener("ended", syncPlaying);
 
-    if (el.readyState >= HTMLMediaElement.HAVE_METADATA) beginPlayback();
-    else el.addEventListener("loadedmetadata", beginPlayback, { once: true });
+    void prepareAnalysableAudioUrl(session.fileUrl).then((prepared) => {
+      if (stopped) {
+        if (prepared.owned) URL.revokeObjectURL(prepared.url);
+        return;
+      }
+      rememberOwnedAudioUrl(el, prepared.url, prepared.owned);
+      el.src = prepared.url;
+      el.load();
+      if (el.readyState >= HTMLMediaElement.HAVE_METADATA) beginPlayback();
+      else el.addEventListener("loadedmetadata", beginPlayback, { once: true });
+    });
 
     return () => {
       stopped = true;
       el.removeEventListener("ended", onEndedEvent);
       el.removeEventListener("loadedmetadata", beginPlayback);
-      el.removeEventListener("playing", syncPlaying);
-      el.removeEventListener("pause", syncPlaying);
+      el.removeEventListener("playing", onPlaying);
+      el.removeEventListener("pause", onPause);
       el.removeEventListener("ended", syncPlaying);
       el.pause();
+      detachSoundtrackAnalyser(el);
+      releaseAnalysableAudioUrl(el);
       onPlayingChangeRef.current(false);
     };
   }, [fileActive, session?.fileUrl, session?.startSeconds, session?.key, externalSource]);
@@ -104,6 +125,7 @@ export function AlbumSoundtrackHost({ session, paused, playNonce, onPlayingChang
       el.pause();
       return;
     }
+    attachSoundtrackAnalyser(el);
     void el.play().catch(() => undefined);
   }, [paused, fileActive]);
 
