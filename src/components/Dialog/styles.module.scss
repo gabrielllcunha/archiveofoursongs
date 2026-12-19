@@ -7,7 +7,15 @@
 }
 
 .initialConfigOverlay {
-  background-color: var(--color-overlay-solid) !important;
+  background-color: transparent !important;
+}
+
+.initialConfigContent {
+  background: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  padding: 0 !important;
+  max-width: 440px;
 }
 
 .content {

@@ -5,17 +5,17 @@
   /* Neutral */
   --palette-black-rgb: 0, 0, 0;
   --palette-white-rgb: 255, 255, 255;
-  --palette-gray-950-rgb: 10, 10, 10;
-  --palette-gray-900-rgb: 7, 7, 7;
-  --palette-gray-850-rgb: 14, 14, 14;
-  --palette-gray-800-rgb: 20, 20, 20;
-  --palette-gray-700-rgb: 30, 30, 30;
-  --palette-gray-600-rgb: 51, 51, 51;
-  --palette-gray-500-rgb: 102, 102, 102;
-  --palette-gray-400-rgb: 170, 170, 170;
-  --palette-gray-300-rgb: 204, 204, 204;
-  --palette-gray-200-rgb: 245, 245, 245;
-  --palette-gray-100-rgb: 240, 240, 240;
+  --palette-gray-950-rgb: 11, 10, 9;
+  --palette-gray-900-rgb: 16, 14, 13;
+  --palette-gray-850-rgb: 22, 20, 18;
+  --palette-gray-800-rgb: 28, 25, 23;
+  --palette-gray-700-rgb: 42, 38, 34;
+  --palette-gray-600-rgb: 68, 62, 56;
+  --palette-gray-500-rgb: 122, 114, 106;
+  --palette-gray-400-rgb: 176, 166, 154;
+  --palette-gray-300-rgb: 214, 206, 196;
+  --palette-gray-200-rgb: 244, 239, 230;
+  --palette-gray-100-rgb: 243, 237, 228;
 
   --palette-black: rgb(var(--palette-black-rgb));
   --palette-white: rgb(var(--palette-white-rgb));
@@ -24,12 +24,12 @@
   --palette-gray-850: rgb(var(--palette-gray-850-rgb));
   --palette-gray-800: rgb(var(--palette-gray-800-rgb));
   --palette-gray-700: rgb(var(--palette-gray-700-rgb));
-  --palette-gray-600: #333333;
-  --palette-gray-500: #666666;
-  --palette-gray-400: #aaaaaa;
-  --palette-gray-300: #cccccc;
-  --palette-gray-200: #f5f5f5;
-  --palette-gray-100: #f0f0f0;
+  --palette-gray-600: #443e38;
+  --palette-gray-500: #7a726a;
+  --palette-gray-400: #b0a69a;
+  --palette-gray-300: #d6cec4;
+  --palette-gray-200: #f4efe6;
+  --palette-gray-100: #f3ede4;
 
   /* Primary brand — coral / salmon */
   --palette-coral-400-rgb: 255, 120, 125;

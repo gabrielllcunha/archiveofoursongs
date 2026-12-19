@@ -43,12 +43,13 @@
 
 .secondary {
   background-color: transparent;
-  color: var(--color-text-on-primary);
-  border: 1px dashed var(--color-border-dashed);
+  color: var(--color-text-secondary);
+  border: 1px solid var(--color-border-subtle);
 
   &:hover:not(:disabled) {
     background-color: var(--color-surface-subtle);
-    border-color: rgba(var(--palette-white-rgb), 0.5);
+    color: var(--color-text-primary);
+    border-color: var(--color-border-default);
   }
 }
 
@@ -64,7 +65,7 @@
 .danger {
   background-color: transparent;
   color: var(--palette-danger-300);
-  border: 1px dashed rgba(var(--palette-danger-400-rgb), 0.45);
+  border: 1px solid rgba(var(--palette-danger-400-rgb), 0.45);
 
   &:hover:not(:disabled) {
     background-color: rgba(var(--palette-danger-500-rgb), 0.15);

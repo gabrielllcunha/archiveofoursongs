@@ -17,9 +17,10 @@ interface MonthItemProps {
   onMouseEnter?: () => void;
   onMouseLeave?: () => void;
   playing?: boolean;
+  layout?: "grid" | "list";
 }
 
-export function MonthItem({ month, imageUrl, name, artist, scrobbles, rounded, onClick, onMouseEnter, onMouseLeave, playing }: MonthItemProps) {
+export function MonthItem({ month, imageUrl, name, artist, scrobbles, rounded, onClick, onMouseEnter, onMouseLeave, playing, layout = "grid" }: MonthItemProps) {
   const [accent, setAccent] = useState<string | null>(() => (imageUrl ? peekAlbumAccentColor(imageUrl) : null));
   const accentColor = (imageUrl ? peekAlbumAccentColor(imageUrl) : null) ?? accent;
   const imageBoxRef = useRef<HTMLDivElement | null>(null);
@@ -56,7 +57,24 @@ export function MonthItem({ month, imageUrl, name, artist, scrobbles, rounded, o
   }, [playing]);
 
   return (
-    <div className={styles.monthItem} onMouseEnter={onMouseEnter} onMouseLeave={onMouseLeave}>
+    <div
+      className={classNames(styles.monthItem, layout === "list" && styles.monthItemList, layout === "list" && onClick && styles.interactive)}
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
+      onClick={layout === "list" ? onClick : undefined}
+      onKeyDown={
+        layout === "list" && onClick
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onClick();
+              }
+            }
+          : undefined
+      }
+      role={layout === "list" && onClick ? "button" : undefined}
+      tabIndex={layout === "list" && onClick ? 0 : undefined}
+    >
       <div className={styles.monthName}>{month}</div>
       <div
         ref={imageBoxRef}
@@ -66,9 +84,9 @@ export function MonthItem({ month, imageUrl, name, artist, scrobbles, rounded, o
           [styles.playing]: Boolean(playing),
         })}
         style={playing ? ({ "--month-accent": accentColor ?? "255, 255, 255", "--month-pulse": "0" } as CSSProperties) : undefined}
-        onClick={onClick}
+        onClick={layout === "list" ? undefined : onClick}
         onKeyDown={
-          onClick
+          layout !== "list" && onClick
             ? (e) => {
                 if (e.key === "Enter" || e.key === " ") {
                   e.preventDefault();
@@ -77,8 +95,8 @@ export function MonthItem({ month, imageUrl, name, artist, scrobbles, rounded, o
               }
             : undefined
         }
-        role={onClick ? "button" : undefined}
-        tabIndex={onClick ? 0 : undefined}
+        role={layout !== "list" && onClick ? "button" : undefined}
+        tabIndex={layout !== "list" && onClick ? 0 : undefined}
       >
         {imageUrl ? (
           <Image
@@ -102,8 +120,8 @@ export function MonthItem({ month, imageUrl, name, artist, scrobbles, rounded, o
           </>
         ) : (
           <>
-            {name && <span className={styles.itemName} title={`❝${name}❞`}>❝{name}❞</span>}
-            {artist && <span className={styles.artistName} title={`by ${artist}`}>by {artist}</span>}
+            {name && <span className={styles.itemName} title={name}>{name}</span>}
+            {artist && <span className={styles.artistName} title={artist}>{artist}</span>}
             {scrobbles && <span className={styles.scrobblesQty}><b>{scrobbles}</b> scrobbles</span>}
           </>
         )}

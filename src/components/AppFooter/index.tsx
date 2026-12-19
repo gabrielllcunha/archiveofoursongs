@@ -35,7 +35,7 @@ export function AppFooter({ username, onLogout }: AppFooterProps) {
     <footer className={styles.footer}>
       {showUser && (
         <div className={styles.footerUser}>
-          <span className={styles.footerUsername}>logged as {username}</span>
+          <span className={styles.footerUsername}>signed in as {username}</span>
           <Popover
             side="top"
             align="start"
