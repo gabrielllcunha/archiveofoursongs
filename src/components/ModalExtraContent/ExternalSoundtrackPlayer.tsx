@@ -97,6 +97,7 @@ let spotifyPlayer: SpotifyWebPlayer | null = null;
 let spotifyDeviceId: string | null = null;
 let spotifyReady: Promise<string | null> | null = null;
 let spotifyLastPosition = 0;
+let spotifyOwner: object | null = null;
 let spotifyOnEnded: (() => void) | null = null;
 let spotifyOnPlaying: ((playing: boolean) => void) | null = null;
 
@@ -109,6 +110,7 @@ function resetSpotifyPlayer() {
   spotifyDeviceId = null;
   spotifyReady = null;
   spotifyLastPosition = 0;
+  spotifyOwner = null;
 }
 
 async function ensureSpotifyPlayer(): Promise<string | null> {
@@ -256,6 +258,7 @@ interface ExternalSoundtrackPlayerProps {
   active: boolean;
   startSeconds?: number;
   paused?: boolean;
+  playNonce?: number;
   onEnded: () => void;
   onPlayingChange?: (playing: boolean) => void;
 }
@@ -263,11 +266,12 @@ interface ExternalSoundtrackPlayerProps {
 const YT_PLAYING = 1;
 const YT_BUFFERING = 3;
 
-export function ExternalSoundtrackPlayer({ source, externalId, active, startSeconds = 0, paused = false, onEnded, onPlayingChange }: ExternalSoundtrackPlayerProps) {
+export function ExternalSoundtrackPlayer({ source, externalId, active, startSeconds = 0, paused = false, playNonce = 0, onEnded, onPlayingChange }: ExternalSoundtrackPlayerProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const youtubePlayerRef = useRef<YoutubePlayer | null>(null);
   const spotifyPremiumRef = useRef(false);
+  const ownerRef = useRef({});
   const pausedRef = useRef(paused);
   const prevPausedRef = useRef(paused);
   const onEndedRef = useRef(onEnded);
@@ -275,6 +279,20 @@ export function ExternalSoundtrackPlayer({ source, externalId, active, startSeco
   pausedRef.current = paused;
   onEndedRef.current = onEnded;
   onPlayingChangeRef.current = onPlayingChange;
+
+  const pauseOwnedSpotify = () => {
+    if (spotifyOwner !== ownerRef.current) return;
+    spotifyOwner = null;
+    if (spotifyOnEnded) spotifyOnEnded = null;
+    if (spotifyOnPlaying) spotifyOnPlaying = null;
+    void pauseSpotifyPlayback();
+  };
+
+  const claimSpotify = () => {
+    spotifyOwner = ownerRef.current;
+    spotifyOnEnded = () => onEndedRef.current();
+    spotifyOnPlaying = (playing) => onPlayingChangeRef.current?.(playing);
+  };
 
   useEffect(() => {
     const host = hostRef.current;
@@ -286,7 +304,7 @@ export function ExternalSoundtrackPlayer({ source, externalId, active, startSeco
         audio.removeAttribute("src");
         audio.load();
       }
-      void pauseSpotifyPlayback();
+      pauseOwnedSpotify();
       onPlayingChangeRef.current?.(false);
       return;
     }
@@ -294,8 +312,7 @@ export function ExternalSoundtrackPlayer({ source, externalId, active, startSeco
     let cancelled = false;
     youtubePlayerRef.current = null;
     spotifyPremiumRef.current = false;
-    spotifyOnEnded = () => onEndedRef.current();
-    spotifyOnPlaying = (playing) => onPlayingChangeRef.current?.(playing);
+    claimSpotify();
 
     const mount = async () => {
       host.replaceChildren();
@@ -340,7 +357,7 @@ export function ExternalSoundtrackPlayer({ source, externalId, active, startSeco
         if (token?.premium) {
           const played = await playSpotifyTrack(externalId, startSeconds);
           if (cancelled) {
-            void pauseSpotifyPlayback();
+            pauseOwnedSpotify();
             return;
           }
           if (played) {
@@ -377,7 +394,7 @@ export function ExternalSoundtrackPlayer({ source, externalId, active, startSeco
       }
       youtubePlayerRef.current = null;
       spotifyPremiumRef.current = false;
-      void pauseSpotifyPlayback();
+      pauseOwnedSpotify();
       if (audio) {
         audio.pause();
         audio.removeAttribute("src");
@@ -409,6 +426,19 @@ export function ExternalSoundtrackPlayer({ source, externalId, active, startSeco
     }
     void audioRef.current?.play().catch(() => undefined);
   }, [paused, active, source, externalId]);
+
+  useEffect(() => {
+    if (!playNonce || !active || pausedRef.current || !source || !externalId) return;
+    if (source === "youtube") {
+      youtubePlayerRef.current?.playVideo();
+      return;
+    }
+    if (spotifyPremiumRef.current) {
+      void resumeSpotifyPlayback();
+      return;
+    }
+    void audioRef.current?.play().catch(() => undefined);
+  }, [playNonce, active, source, externalId]);
 
   return (
     <>

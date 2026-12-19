@@ -12,6 +12,8 @@ import type { YearlyDataType } from '@/services/supabaseService';
 import { supabase } from "@/utils/supabase";
 import { ModalExtraContent } from "../ModalExtraContent";
 import { ModalInitialConfig } from "../ModalInitialConfig";
+import { AlbumSoundtrackHost } from "../AlbumSoundtrackHost";
+import { useAlbumSoundtrackPreview } from "../AlbumSoundtrackHost/useAlbumSoundtrackPreview";
 
 type DataLoadState = 'idle' | 'checking' | 'downloading';
 
@@ -43,6 +45,7 @@ export function HomePage() {
   const [earliestSelectableYear, setEarliestSelectableYear] = useState(defaultLatestSelectableYear);
   const [extraModalOpen, setExtraModalOpen] = useState(false);
   const [extraModalPendingMonth, setExtraModalPendingMonth] = useState<number | null>(null);
+  const albumPreview = useAlbumSoundtrackPreview(year, extraModalOpen);
   const [yearSelectRevision, setYearSelectRevision] = useState(0);
   const [viewTypeMenuOpen, setViewTypeMenuOpen] = useState(false);
 
@@ -58,6 +61,7 @@ export function HomePage() {
   }, [effectiveEarliestYear, latestSelectableYear]);
 
   const handleTabChange = (value: string) => {
+    albumPreview.stopPreview();
     if (year !== currentYear) {
       setDataLoadState('checking');
     }
@@ -65,6 +69,7 @@ export function HomePage() {
   };
 
   const handleYearChange = (value: string) => {
+    albumPreview.stopPreview();
     const nextYear = Number(value);
     setYear(nextYear);
     setYearSelectRevision((r) => r + 1);
@@ -81,24 +86,29 @@ export function HomePage() {
     setExtraModalOpen(nextOpen);
     if (!nextOpen) {
       setExtraModalPendingMonth(null);
+      albumPreview.stopPreview();
+      return;
     }
-  }, []);
+    if (!albumPreview.isHandedOff()) albumPreview.stopPreview();
+  }, [albumPreview]);
 
   const handlePendingMonthConsumed = useCallback(() => {
     setExtraModalPendingMonth(null);
   }, []);
 
   const handleModalYearChange = useCallback((nextYear: number) => {
+    albumPreview.stopPreview();
     if (nextYear !== currentYear) {
       setDataLoadState('checking');
     }
     setYear(nextYear);
-  }, [currentYear]);
+  }, [albumPreview, currentYear]);
 
   const openExtraModalForAlbumMonth = useCallback((monthIndex: number) => {
+    albumPreview.handoffPreviewForMonth(months[monthIndex]);
     setExtraModalPendingMonth(monthIndex);
     setExtraModalOpen(true);
-  }, []);
+  }, [albumPreview, months]);
 
   const handleViewTypeChange = (value: string) => {
     setViewType(value);
@@ -442,6 +452,7 @@ export function HomePage() {
   useEffect(() => {
     if (!authenticatedWithLastfm) {
       secretPagesStorage.clearSessionCache();
+      albumPreview.stopPreview();
       return;
     }
     const username = localStorage.getItem("lastfm_username");
@@ -457,7 +468,7 @@ export function HomePage() {
     return () => {
       cancelled = true;
     };
-  }, [authenticatedWithLastfm, currentYear, year]);
+  }, [albumPreview.stopPreview, authenticatedWithLastfm, currentYear, year]);
 
   useEffect(() => {
     secretPagesStorage.warmImages(albums.map((album) => album.imageUrl));
@@ -515,6 +526,16 @@ export function HomePage() {
                   onClick={
                     name === "albums" && activeTab === "albums"
                       ? () => openExtraModalForAlbumMonth(monthIndex)
+                      : undefined
+                  }
+                  onMouseEnter={
+                    name === "albums" && activeTab === "albums"
+                      ? () => albumPreview.handleAlbumHoverEnter(month)
+                      : undefined
+                  }
+                  onMouseLeave={
+                    name === "albums" && activeTab === "albums"
+                      ? () => albumPreview.handleAlbumHoverLeave(month)
                       : undefined
                   }
                 />
@@ -632,6 +653,13 @@ export function HomePage() {
                 {renderTabsContent("tracks", tracks)}
               </Tabs>
             </div>
+            <AlbumSoundtrackHost
+              session={albumPreview.session}
+              paused={albumPreview.paused}
+              playNonce={albumPreview.playNonce}
+              onPlayingChange={albumPreview.setPlaying}
+              onEnded={albumPreview.handleEnded}
+            />
             <ModalExtraContent
               year={year}
               albums={albums}
@@ -643,6 +671,11 @@ export function HomePage() {
               maxYear={latestSelectableYear}
               pendingMonthIndex={extraModalPendingMonth}
               onPendingMonthConsumed={handlePendingMonthConsumed}
+              playbackHandoff={albumPreview.handoff}
+              handoffEndedNonce={albumPreview.endedNonce}
+              onHandoffTogglePause={albumPreview.togglePaused}
+              onHandoffEnsurePlay={albumPreview.ensurePlaying}
+              onHandoffRelease={albumPreview.stopPreview}
             />
           </div>
         )}

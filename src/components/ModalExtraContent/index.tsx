@@ -33,6 +33,11 @@ interface ModalExtraContentProps {
   maxYear: number;
   pendingMonthIndex: number | null;
   onPendingMonthConsumed: () => void;
+  playbackHandoff?: { year: number; month: string; playing: boolean } | null;
+  handoffEndedNonce?: number;
+  onHandoffTogglePause?: () => void;
+  onHandoffEnsurePlay?: () => void;
+  onHandoffRelease?: () => void;
 }
 
 function truncateFilename(name: string, maxLen: number) {
@@ -387,6 +392,11 @@ export function ModalExtraContent({
   maxYear,
   pendingMonthIndex,
   onPendingMonthConsumed,
+  playbackHandoff = null,
+  handoffEndedNonce = 0,
+  onHandoffTogglePause,
+  onHandoffEnsurePlay,
+  onHandoffRelease,
 }: ModalExtraContentProps) {
   const { show: showToast } = useToast();
   const months = useMemo(() => [
@@ -467,6 +477,8 @@ export function ModalExtraContent({
   const peekedIslandAccent = backgroundImageUrl ? peekAlbumAccentColor(backgroundImageUrl) : null;
   const islandAccentColor = peekedIslandAccent ?? (islandAccent && backgroundImageUrl && islandAccent.url === backgroundImageUrl ? islandAccent.color : null);
   const soundtrackReady = loadedSoundtrackKey === soundtrackPageKey;
+  const handoffActive = Boolean(open && playbackHandoff && playbackHandoff.year === modalYear && playbackHandoff.month === selectedMonth);
+  const islandPlaying = handoffActive ? playbackHandoff!.playing : soundtrackPlaying;
 
   contentRef.current = content;
   const displayAudioName = (audioUi.filename?.trim() || "Soundtrack").replace(/\s—\s/g, " - ");
@@ -480,6 +492,10 @@ export function ModalExtraContent({
   }, []);
 
   const toggleSoundtrackPlayback = useCallback(() => {
+    if (handoffActive) {
+      onHandoffTogglePause?.();
+      return;
+    }
     if (audioUi.source === "file") {
       const el = audioRef.current;
       if (!el) return;
@@ -490,7 +506,7 @@ export function ModalExtraContent({
     if (audioUi.source === "youtube" || audioUi.source === "spotify") {
       setExternalPlaybackPaused((current) => !current);
     }
-  }, [audioUi.source]);
+  }, [audioUi.source, handoffActive, onHandoffTogglePause]);
 
   const goPrevMonth = useCallback(() => {
     if (selectedMonthIndex > 0) {
@@ -744,7 +760,44 @@ export function ModalExtraContent({
   }, [open, modalYear, selectedMonth, audioReloadNonce, showToast, applyLoadedSecretPage]);
 
   useEffect(() => {
+    if (!playbackHandoff || !open) return;
+    if (playbackHandoff.year !== modalYear || playbackHandoff.month !== selectedMonth) onHandoffRelease?.();
+  }, [playbackHandoff, open, modalYear, selectedMonth, onHandoffRelease]);
+
+  useEffect(() => {
+    if (!handoffActive) return;
+    onHandoffEnsurePlay?.();
+  }, [handoffActive, onHandoffEnsurePlay]);
+
+  const handledHandoffEndedNonceRef = useRef(0);
+  useEffect(() => {
+    if (handoffEndedNonce === 0) {
+      handledHandoffEndedNonceRef.current = 0;
+      return;
+    }
+    if (!handoffActive) return;
+    if (handledHandoffEndedNonceRef.current === handoffEndedNonce) return;
+    handledHandoffEndedNonceRef.current = handoffEndedNonce;
+    advanceAfterSoundtrack();
+  }, [handoffEndedNonce, handoffActive, advanceAfterSoundtrack]);
+
+  const handoffReloadNonceRef = useRef(audioReloadNonce);
+  useEffect(() => {
+    if (!handoffActive) {
+      handoffReloadNonceRef.current = audioReloadNonce;
+      return;
+    }
+    if (handoffReloadNonceRef.current === audioReloadNonce) return;
+    handoffReloadNonceRef.current = audioReloadNonce;
+    onHandoffRelease?.();
+  }, [handoffActive, audioReloadNonce, onHandoffRelease]);
+
+  useEffect(() => {
     const el = audioElement;
+    if (handoffActive) {
+      if (el) el.pause();
+      return;
+    }
     if (!open || !el || !audioSrc || loadingContent || audioUi.source !== "file") {
       if (el && (!open || !audioSrc || loadingContent)) {
         el.pause();
@@ -802,7 +855,7 @@ export function ModalExtraContent({
       el.pause();
       setSoundtrackPlaying(false);
     };
-  }, [audioElement, open, audioSrc, audioUi.startSeconds, audioUi.source, dialogPlaybackNonce, loadingContent, advanceAfterSoundtrack]);
+  }, [audioElement, open, audioSrc, audioUi.startSeconds, audioUi.source, dialogPlaybackNonce, loadingContent, advanceAfterSoundtrack, handoffActive]);
 
   useLayoutEffect(() => {
     if (!backgroundImageUrl) {
@@ -886,8 +939,9 @@ export function ModalExtraContent({
       });
       setAudioUi((u) => ({ ...u, startSeconds: clamped }));
       setStartTimeDraft(formatSecondsAsMmSs(clamped));
+      if (handoffActive) onHandoffRelease?.();
     },
-    [audioUi.hasTrack, selectedMonth, modalYear]
+    [audioUi.hasTrack, selectedMonth, modalYear, handoffActive, onHandoffRelease]
   );
 
   const handleChange = (value: string) => {
@@ -1121,7 +1175,7 @@ export function ModalExtraContent({
         <ExternalSoundtrackPlayer
           source={audioUi.source === "youtube" || audioUi.source === "spotify" ? audioUi.source : null}
           externalId={audioUi.externalId}
-          active={open && !loadingContent}
+          active={open && !loadingContent && !handoffActive}
           startSeconds={audioUi.startSeconds}
           paused={externalPlaybackPaused}
           onPlayingChange={setSoundtrackPlaying}
@@ -1200,14 +1254,14 @@ export function ModalExtraContent({
                     <div className={styles.soundtrackPlayer}>
                       <div
                         key={soundtrackPageKey}
-                        className={`${styles.soundtrackIsland}${soundtrackPlaying ? ` ${styles.soundtrackIslandLive}` : ""}${islandAccentColor ? "" : ` ${styles.soundtrackIslandPending}`}`}
+                        className={`${styles.soundtrackIsland}${islandPlaying ? ` ${styles.soundtrackIslandLive}` : ""}${islandAccentColor ? "" : ` ${styles.soundtrackIslandPending}`}`}
                         style={{ "--island-accent": islandAccentColor ?? "255, 255, 255" } as CSSProperties}
                       >
                         <button
                           type="button"
-                          className={`${styles.islandArt}${soundtrackPlaying ? ` ${styles.islandArtLive}` : ""}`}
+                          className={`${styles.islandArt}${islandPlaying ? ` ${styles.islandArtLive}` : ""}`}
                           onClick={toggleSoundtrackPlayback}
-                          aria-label={soundtrackPlaying ? "Pause soundtrack" : "Play soundtrack"}
+                          aria-label={islandPlaying ? "Pause soundtrack" : "Play soundtrack"}
                         >
                           {backgroundImageUrl ? (
                             <Image
@@ -1222,13 +1276,13 @@ export function ModalExtraContent({
                             <HiOutlineMusicNote className={styles.islandArtFallback} aria-hidden />
                           )}
                           <span className={styles.islandArtAction} aria-hidden>
-                            {soundtrackPlaying ? <HiPause /> : <HiPlay />}
+                            {islandPlaying ? <HiPause /> : <HiPlay />}
                           </span>
                         </button>
                         <span className={styles.islandTitle} title={displayAudioName}>
                           {truncateFilename(displayAudioName, 36)}
                         </span>
-                        <div className={`${styles.islandWave}${soundtrackPlaying ? ` ${styles.islandWaveLive}` : ""}`} aria-hidden>
+                        <div className={`${styles.islandWave}${islandPlaying ? ` ${styles.islandWaveLive}` : ""}`} aria-hidden>
                           <i /><i /><i /><i /><i />
                         </div>
                         <button

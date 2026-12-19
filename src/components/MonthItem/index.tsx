@@ -11,11 +11,13 @@ interface MonthItemProps {
   scrobbles?: number;
   rounded?: boolean;
   onClick?: () => void;
+  onMouseEnter?: () => void;
+  onMouseLeave?: () => void;
 }
 
-export function MonthItem({ month, imageUrl, name, artist, scrobbles, rounded, onClick }: MonthItemProps) {
+export function MonthItem({ month, imageUrl, name, artist, scrobbles, rounded, onClick, onMouseEnter, onMouseLeave }: MonthItemProps) {
   return (
-    <div className={styles.monthItem}>
+    <div className={styles.monthItem} onMouseEnter={onMouseEnter} onMouseLeave={onMouseLeave}>
       <div className={styles.monthName}>{month}</div>
       <div
         className={classNames(styles.imageBox, {
