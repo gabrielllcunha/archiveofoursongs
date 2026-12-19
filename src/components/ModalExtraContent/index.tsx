@@ -1,5 +1,5 @@
 import { ArchiveIcon, ChevronLeftIcon, ChevronRightIcon, Cross2Icon, ImageIcon } from "@radix-ui/react-icons";
-import { HiOutlineMusicNote } from "react-icons/hi";
+import { HiOutlineMusicNote, HiPause, HiPlay } from "react-icons/hi";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Image from "next/image";
 import { Album } from "@/models";
@@ -423,6 +423,7 @@ export function ModalExtraContent({
   const [confirmEraseNote, setConfirmEraseNote] = useState(false);
   const [eraseNoteBusy, setEraseNoteBusy] = useState(false);
   const [soundtrackPlaying, setSoundtrackPlaying] = useState(false);
+  const [externalPlaybackPaused, setExternalPlaybackPaused] = useState(false);
   const [islandAccent, setIslandAccent] = useState<{ url: string; color: string } | null>(null);
   const [renderedSoundtrackKey, setRenderedSoundtrackKey] = useState("");
   const [loadedSoundtrackKey, setLoadedSoundtrackKey] = useState("");
@@ -457,6 +458,7 @@ export function ModalExtraContent({
     setIslandAccent(null);
     setSavedAlbumCoverUrl(null);
     setSoundtrackPlaying(false);
+    setExternalPlaybackPaused(false);
     setAudioUi({ hasTrack: false, filename: null, startSeconds: 0, source: null, externalId: null });
   }
   const selectedAlbum = albumEntries.find((item) => item.month === selectedMonth);
@@ -476,6 +478,19 @@ export function ModalExtraContent({
     el.removeAttribute("src");
     el.load();
   }, []);
+
+  const toggleSoundtrackPlayback = useCallback(() => {
+    if (audioUi.source === "file") {
+      const el = audioRef.current;
+      if (!el) return;
+      if (el.paused) void el.play().catch(() => undefined);
+      else el.pause();
+      return;
+    }
+    if (audioUi.source === "youtube" || audioUi.source === "spotify") {
+      setExternalPlaybackPaused((current) => !current);
+    }
+  }, [audioUi.source]);
 
   const goPrevMonth = useCallback(() => {
     if (selectedMonthIndex > 0) {
@@ -650,6 +665,7 @@ export function ModalExtraContent({
     setEraseNoteBusy(false);
     setUploadError(null);
     setSoundtrackPlaying(false);
+    setExternalPlaybackPaused(false);
     if (cached) {
       applyLoadedSecretPage(cached, viewRevisionRef.current);
       const peekedUrl = secretPagesStorage.peekAudioPlaybackUrl(modalYear, selectedMonth, cached);
@@ -1107,6 +1123,7 @@ export function ModalExtraContent({
           externalId={audioUi.externalId}
           active={open && !loadingContent}
           startSeconds={audioUi.startSeconds}
+          paused={externalPlaybackPaused}
           onPlayingChange={setSoundtrackPlaying}
           onEnded={advanceAfterSoundtrack}
         />
@@ -1186,7 +1203,12 @@ export function ModalExtraContent({
                         className={`${styles.soundtrackIsland}${soundtrackPlaying ? ` ${styles.soundtrackIslandLive}` : ""}${islandAccentColor ? "" : ` ${styles.soundtrackIslandPending}`}`}
                         style={{ "--island-accent": islandAccentColor ?? "255, 255, 255" } as CSSProperties}
                       >
-                        <div className={`${styles.islandArt}${soundtrackPlaying ? ` ${styles.islandArtLive}` : ""}`}>
+                        <button
+                          type="button"
+                          className={`${styles.islandArt}${soundtrackPlaying ? ` ${styles.islandArtLive}` : ""}`}
+                          onClick={toggleSoundtrackPlayback}
+                          aria-label={soundtrackPlaying ? "Pause soundtrack" : "Play soundtrack"}
+                        >
                           {backgroundImageUrl ? (
                             <Image
                               src={backgroundImageUrl}
@@ -1199,7 +1221,10 @@ export function ModalExtraContent({
                           ) : (
                             <HiOutlineMusicNote className={styles.islandArtFallback} aria-hidden />
                           )}
-                        </div>
+                          <span className={styles.islandArtAction} aria-hidden>
+                            {soundtrackPlaying ? <HiPause /> : <HiPlay />}
+                          </span>
+                        </button>
                         <span className={styles.islandTitle} title={displayAudioName}>
                           {truncateFilename(displayAudioName, 36)}
                         </span>

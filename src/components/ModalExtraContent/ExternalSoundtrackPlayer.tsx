@@ -4,6 +4,7 @@ import styles from "./styles.module.scss";
 
 type YoutubePlayer = {
   playVideo: () => void;
+  pauseVideo: () => void;
   stopVideo: () => void;
   destroy: () => void;
   seekTo: (seconds: number, allowSeekAhead: boolean) => void;
@@ -13,6 +14,7 @@ type SpotifyWebPlayer = {
   connect: () => Promise<boolean>;
   disconnect: () => void;
   pause: () => Promise<void>;
+  resume: () => Promise<void>;
   activateElement?: () => Promise<void>;
   addListener: (event: string, cb: (payload: { device_id?: string; paused?: boolean; position?: number } | null) => void) => boolean;
 };
@@ -202,6 +204,13 @@ async function pauseSpotifyPlayback() {
   }
 }
 
+async function resumeSpotifyPlayback() {
+  try {
+    await spotifyPlayer?.resume();
+  } catch {
+  }
+}
+
 function applyAudioStart(audio: HTMLAudioElement, startSeconds: number) {
   const startSec = Math.max(0, startSeconds);
   if (startSec <= 0) return;
@@ -246,6 +255,7 @@ interface ExternalSoundtrackPlayerProps {
   externalId: string | null;
   active: boolean;
   startSeconds?: number;
+  paused?: boolean;
   onEnded: () => void;
   onPlayingChange?: (playing: boolean) => void;
 }
@@ -253,11 +263,16 @@ interface ExternalSoundtrackPlayerProps {
 const YT_PLAYING = 1;
 const YT_BUFFERING = 3;
 
-export function ExternalSoundtrackPlayer({ source, externalId, active, startSeconds = 0, onEnded, onPlayingChange }: ExternalSoundtrackPlayerProps) {
+export function ExternalSoundtrackPlayer({ source, externalId, active, startSeconds = 0, paused = false, onEnded, onPlayingChange }: ExternalSoundtrackPlayerProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const youtubePlayerRef = useRef<YoutubePlayer | null>(null);
+  const spotifyPremiumRef = useRef(false);
+  const pausedRef = useRef(paused);
+  const prevPausedRef = useRef(paused);
   const onEndedRef = useRef(onEnded);
   const onPlayingChangeRef = useRef(onPlayingChange);
+  pausedRef.current = paused;
   onEndedRef.current = onEnded;
   onPlayingChangeRef.current = onPlayingChange;
 
@@ -277,7 +292,8 @@ export function ExternalSoundtrackPlayer({ source, externalId, active, startSeco
     }
 
     let cancelled = false;
-    let youtubePlayer: YoutubePlayer | null = null;
+    youtubePlayerRef.current = null;
+    spotifyPremiumRef.current = false;
     spotifyOnEnded = () => onEndedRef.current();
     spotifyOnPlaying = (playing) => onPlayingChangeRef.current?.(playing);
 
@@ -291,7 +307,7 @@ export function ExternalSoundtrackPlayer({ source, externalId, active, startSeco
         const YoutubePlayerCtor = window.YT?.Player;
         if (cancelled || !YoutubePlayerCtor) return;
         const startSec = Math.max(0, startSeconds);
-        youtubePlayer = new YoutubePlayerCtor(target, {
+        const youtubePlayer = new YoutubePlayerCtor(target, {
           videoId: externalId,
           width: 1,
           height: 1,
@@ -299,7 +315,8 @@ export function ExternalSoundtrackPlayer({ source, externalId, active, startSeco
           events: {
             onReady: (event: { target: YoutubePlayer }) => {
               if (startSec > 0) event.target.seekTo(startSec, true);
-              event.target.playVideo();
+              if (pausedRef.current) event.target.pauseVideo();
+              else event.target.playVideo();
             },
             onStateChange: (event: { data: number }) => {
               const data = event.data;
@@ -312,6 +329,7 @@ export function ExternalSoundtrackPlayer({ source, externalId, active, startSeco
             },
           },
         });
+        youtubePlayerRef.current = youtubePlayer;
         return;
       }
 
@@ -326,15 +344,23 @@ export function ExternalSoundtrackPlayer({ source, externalId, active, startSeco
             return;
           }
           if (played) {
-            onPlayingChangeRef.current?.(true);
+            spotifyPremiumRef.current = true;
+            if (pausedRef.current) {
+              void pauseSpotifyPlayback();
+              onPlayingChangeRef.current?.(false);
+            } else {
+              onPlayingChangeRef.current?.(true);
+            }
             return;
           }
         }
         await playPreview(audio, externalId, () => onEndedRef.current(), (playing) => onPlayingChangeRef.current?.(playing), startSeconds);
+        if (pausedRef.current) audio.pause();
       } catch (err) {
         if (err instanceof UnauthorizedSessionError) return;
         if (!cancelled && audio) {
           await playPreview(audio, externalId, () => onEndedRef.current(), (playing) => onPlayingChangeRef.current?.(playing), startSeconds).catch(() => undefined);
+          if (pausedRef.current) audio.pause();
         }
       }
     };
@@ -345,10 +371,12 @@ export function ExternalSoundtrackPlayer({ source, externalId, active, startSeco
       cancelled = true;
       onPlayingChangeRef.current?.(false);
       try {
-        youtubePlayer?.stopVideo();
-        youtubePlayer?.destroy();
+        youtubePlayerRef.current?.stopVideo();
+        youtubePlayerRef.current?.destroy();
       } catch {
       }
+      youtubePlayerRef.current = null;
+      spotifyPremiumRef.current = false;
       void pauseSpotifyPlayback();
       if (audio) {
         audio.pause();
@@ -359,6 +387,28 @@ export function ExternalSoundtrackPlayer({ source, externalId, active, startSeco
       host.replaceChildren();
     };
   }, [active, source, externalId, startSeconds]);
+
+  useEffect(() => {
+    if (prevPausedRef.current === paused) return;
+    prevPausedRef.current = paused;
+    if (!active || !source || !externalId) return;
+    if (paused) {
+      youtubePlayerRef.current?.pauseVideo();
+      audioRef.current?.pause();
+      if (spotifyPremiumRef.current) void pauseSpotifyPlayback();
+      onPlayingChangeRef.current?.(false);
+      return;
+    }
+    if (source === "youtube") {
+      youtubePlayerRef.current?.playVideo();
+      return;
+    }
+    if (spotifyPremiumRef.current) {
+      void resumeSpotifyPlayback();
+      return;
+    }
+    void audioRef.current?.play().catch(() => undefined);
+  }, [paused, active, source, externalId]);
 
   return (
     <>
