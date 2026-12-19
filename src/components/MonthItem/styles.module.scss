@@ -27,7 +27,7 @@
 
 .imageBox {
   position: relative;
-  width: min(156px, 100%);
+  width: min(172px, 100%);
   aspect-ratio: 1;
   height: auto;
   display: flex;
@@ -39,7 +39,7 @@
   overflow: visible;
   user-select: none;
   box-shadow: 0 14px 28px rgba(0, 0, 0, 0.38);
-  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
   cursor: default;
 
   @media (max-width: 768px) {
@@ -48,13 +48,16 @@
   }
 }
 
+.interactiveMonth {
+  cursor: pointer;
+}
+
 .interactive {
   cursor: pointer;
 
   &:hover {
     transform: translateY(-4px);
     box-shadow: 0 18px 34px rgba(0, 0, 0, 0.48);
-    border-color: rgba(255, 255, 255, 0.16);
   }
 }
 
@@ -83,19 +86,7 @@
   overflow: hidden;
 }
 
-.playing,
-.playing:hover {
-  border-color: rgba(var(--month-accent, 255, 255, 255), calc(0.2 + var(--month-pulse, 0) * 0.22));
-  box-shadow: 0 0 calc(7px + var(--month-pulse, 0) * 8px) rgba(var(--month-accent, 255, 255, 255), calc(0.1 + var(--month-pulse, 0) * 0.14)), 0 12px 24px rgba(0, 0, 0, 0.34);
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .playing,
-  .playing:hover {
-    border-color: rgba(var(--month-accent, 255, 255, 255), 0.24);
-    box-shadow: 0 0 8px rgba(var(--month-accent, 255, 255, 255), 0.1);
-  }
-
   .interactive:hover {
     transform: none;
   }

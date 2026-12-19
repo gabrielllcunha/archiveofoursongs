@@ -559,7 +559,9 @@
 }
 
 .hiddenAudio {
-  position: absolute;
+  position: fixed;
+  left: -9999px;
+  top: 0;
   width: 1px;
   height: 1px;
   opacity: 0;
@@ -567,7 +569,9 @@
 }
 
 .hiddenExternalPlayer {
-  position: absolute;
+  position: fixed;
+  left: -9999px;
+  top: 0;
   width: 1px;
   height: 1px;
   opacity: 0;
@@ -650,20 +654,11 @@
   border-radius: 999px;
   background: #050506;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 10px 28px rgba(0, 0, 0, 0.45);
-  transition: box-shadow 0.35s ease;
 
   @media (max-width: 768px) {
     gap: 8px;
     padding: 4px 5px 4px 4px;
   }
-}
-
-.soundtrackIslandLive {
-  box-shadow: inset 0 0 0 1px rgba(var(--island-accent), 0.34), 0 0 22px rgba(var(--island-accent), 0.22), 0 10px 28px rgba(0, 0, 0, 0.45);
-}
-
-.soundtrackIslandPending.soundtrackIslandLive {
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 10px 28px rgba(0, 0, 0, 0.45);
 }
 
 .islandArt {

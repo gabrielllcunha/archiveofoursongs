@@ -1,6 +1,5 @@
 import { useEffect, useRef } from "react";
 import { authenticatedFetch, UnauthorizedSessionError } from "@/utils/authenticatedFetch";
-import { attachSoundtrackAnalyser, detachSoundtrackAnalyser, prepareAnalysableAudioUrl, rememberOwnedAudioUrl, releaseAnalysableAudioUrl } from "@/utils/soundtrackPulse";
 import styles from "./styles.module.scss";
 
 type YoutubePlayer = {
@@ -116,6 +115,7 @@ function resetSpotifyPlayer() {
 
 async function ensureSpotifyPlayer(): Promise<string | null> {
   await loadSpotifyPlaybackSdk();
+  ensureSpotifyIframeGuard();
   const SpotifyPlayer = window.Spotify?.Player;
   if (!SpotifyPlayer) return null;
   if (spotifyDeviceId && spotifyPlayer) return spotifyDeviceId;
@@ -142,6 +142,7 @@ async function ensureSpotifyPlayer(): Promise<string | null> {
     player.addListener("ready", (payload) => {
       const id = payload?.device_id ?? null;
       if (id) spotifyDeviceId = id;
+      ensureSpotifyIframeGuard();
       finish(id);
     });
     player.addListener("not_ready", () => {
@@ -160,6 +161,7 @@ async function ensureSpotifyPlayer(): Promise<string | null> {
     });
     window.setTimeout(() => finish(spotifyDeviceId), 5000);
     void player.connect().then((ok) => {
+      ensureSpotifyIframeGuard();
       if (!ok) finish(null);
     });
   });
@@ -171,9 +173,11 @@ async function ensureSpotifyPlayer(): Promise<string | null> {
 
 async function playSpotifyTrack(trackId: string, startSeconds: number): Promise<boolean> {
   await spotifyPlayer?.activateElement?.().catch(() => undefined);
+  ensureSpotifyIframeGuard();
   let deviceId = await ensureSpotifyPlayer();
   if (!deviceId) return false;
   await spotifyPlayer?.activateElement?.().catch(() => undefined);
+  ensureSpotifyIframeGuard();
 
   const requestPlay = async (id: string) => {
     const fresh = await fetchPlayerToken();
@@ -197,6 +201,7 @@ async function playSpotifyTrack(trackId: string, startSeconds: number): Promise<
   deviceId = await ensureSpotifyPlayer();
   if (!deviceId) return false;
   await spotifyPlayer?.activateElement?.().catch(() => undefined);
+  ensureSpotifyIframeGuard();
   return requestPlay(deviceId);
 }
 
@@ -227,6 +232,38 @@ function destroyYoutubePlayer(player: YoutubePlayer | null) {
   }
 }
 
+function sealPlaybackIframe(iframe: HTMLIFrameElement) {
+  iframe.setAttribute("tabindex", "-1");
+  iframe.setAttribute("aria-hidden", "true");
+  iframe.style.pointerEvents = "none";
+  if (document.activeElement === iframe) iframe.blur();
+}
+
+function sealYoutubeIframe(host: HTMLElement | null) {
+  const iframe = host?.querySelector("iframe");
+  if (iframe) sealPlaybackIframe(iframe);
+}
+
+function isSpotifyPlaybackIframe(iframe: HTMLIFrameElement) {
+  const src = iframe.src || iframe.getAttribute("src") || "";
+  return src.includes("scdn.co") || src.includes("spotify.com");
+}
+
+function sealSpotifyIframes() {
+  document.querySelectorAll("iframe").forEach((node) => {
+    if (node instanceof HTMLIFrameElement && isSpotifyPlaybackIframe(node)) sealPlaybackIframe(node);
+  });
+}
+
+let spotifyIframeObserver: MutationObserver | null = null;
+
+function ensureSpotifyIframeGuard() {
+  sealSpotifyIframes();
+  if (spotifyIframeObserver || typeof MutationObserver === "undefined") return;
+  spotifyIframeObserver = new MutationObserver(() => sealSpotifyIframes());
+  spotifyIframeObserver.observe(document.documentElement, { childList: true, subtree: true });
+}
+
 function applyAudioStart(audio: HTMLAudioElement, startSeconds: number) {
   const startSec = Math.max(0, startSeconds);
   if (startSec <= 0) return;
@@ -247,22 +284,17 @@ async function playPreview(
   const res = await authenticatedFetch(`/api/spotify/preview?id=${encodeURIComponent(trackId)}`);
   const data = (await res.json().catch(() => ({}))) as { url?: string | null };
   if (!data.url) return false;
-  const prepared = await prepareAnalysableAudioUrl(data.url);
-  rememberOwnedAudioUrl(audio, prepared.url, prepared.owned);
-  audio.src = prepared.url;
+  audio.src = data.url;
   audio.loop = false;
   audio.onplay = () => onPlayingChange?.(true);
   audio.onplaying = () => {
     onPlayingChange?.(true);
-    attachSoundtrackAnalyser(audio);
   };
   audio.onpause = () => {
     onPlayingChange?.(false);
-    detachSoundtrackAnalyser(audio);
   };
   audio.onended = () => {
     onPlayingChange?.(false);
-    detachSoundtrackAnalyser(audio);
     onEnded();
   };
   const seekOnReady = () => applyAudioStart(audio, startSeconds);
@@ -271,7 +303,9 @@ async function playPreview(
   } else {
     audio.addEventListener("loadedmetadata", seekOnReady, { once: true });
   }
+  audio.tabIndex = -1;
   await audio.play().catch(() => undefined);
+  if (document.activeElement === audio) audio.blur();
   return true;
 }
 
@@ -327,6 +361,7 @@ export function ExternalSoundtrackPlayer({ source, externalId, active, startSeco
     }
     pendingYoutubePlayRef.current = false;
     player.playVideo();
+    sealYoutubeIframe(hostRef.current);
   };
 
   const pauseYoutube = () => {
@@ -345,8 +380,6 @@ export function ExternalSoundtrackPlayer({ source, externalId, active, startSeco
         audio.pause();
         audio.removeAttribute("src");
         audio.load();
-        detachSoundtrackAnalyser(audio);
-        releaseAnalysableAudioUrl(audio);
       }
       pauseOwnedSpotify();
       onPlayingChangeRef.current?.(false);
@@ -380,6 +413,7 @@ export function ExternalSoundtrackPlayer({ source, externalId, active, startSeco
               if (cancelled) return;
               youtubePlayerRef.current = event.target;
               youtubeReadyRef.current = youtubePlayerHasApi(event.target);
+              sealYoutubeIframe(host);
               if (startSec > 0 && typeof event.target.seekTo === "function") event.target.seekTo(startSec, true);
               if (pausedRef.current) {
                 pendingYoutubePlayRef.current = false;
@@ -388,6 +422,7 @@ export function ExternalSoundtrackPlayer({ source, externalId, active, startSeco
               }
               pendingYoutubePlayRef.current = false;
               if (typeof event.target.playVideo === "function") event.target.playVideo();
+              sealYoutubeIframe(host);
             },
             onStateChange: (event: { data: number }) => {
               const data = event.data;
@@ -401,6 +436,10 @@ export function ExternalSoundtrackPlayer({ source, externalId, active, startSeco
           },
         });
         youtubePlayerRef.current = youtubePlayer;
+        sealYoutubeIframe(host);
+        window.requestAnimationFrame(() => {
+          if (!cancelled) sealYoutubeIframe(host);
+        });
         return;
       }
 
@@ -455,8 +494,6 @@ export function ExternalSoundtrackPlayer({ source, externalId, active, startSeco
         audio.onpause = null;
         audio.onplay = null;
         audio.load();
-        detachSoundtrackAnalyser(audio);
-        releaseAnalysableAudioUrl(audio);
       }
       host.replaceChildren();
     };
@@ -500,7 +537,7 @@ export function ExternalSoundtrackPlayer({ source, externalId, active, startSeco
   return (
     <>
       <div ref={hostRef} className={styles.hiddenExternalPlayer} aria-hidden />
-      <audio ref={audioRef} className={styles.hiddenAudio} playsInline preload="auto" />
+      <audio ref={audioRef} className={styles.hiddenAudio} playsInline preload="auto" tabIndex={-1} />
     </>
   );
 }

@@ -540,7 +540,6 @@ export function HomePage() {
                       ? () => albumPreview.handleAlbumHoverLeave(month)
                       : undefined
                   }
-                  playing={name === "albums" && activeTab === "albums" && albumPreview.previewMonth === month && albumPreview.playing && !albumPreview.paused}
                 />
               );
             })}

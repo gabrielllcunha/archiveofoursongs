@@ -2,9 +2,6 @@ import classNames from "classnames";
 import styles from "./styles.module.scss";
 import { ImageIcon } from "@radix-ui/react-icons";
 import Image from "next/image";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { extractAlbumAccentColor, peekAlbumAccentColor } from "@/utils/albumAccentColor";
-import { subscribeSoundtrackPulse } from "@/utils/soundtrackPulse";
 
 interface MonthItemProps {
   month: string;
@@ -16,51 +13,24 @@ interface MonthItemProps {
   onClick?: () => void;
   onMouseEnter?: () => void;
   onMouseLeave?: () => void;
-  playing?: boolean;
   layout?: "grid" | "list";
 }
 
-export function MonthItem({ month, imageUrl, name, artist, scrobbles, rounded, onClick, onMouseEnter, onMouseLeave, playing, layout = "grid" }: MonthItemProps) {
-  const [accent, setAccent] = useState<string | null>(() => (imageUrl ? peekAlbumAccentColor(imageUrl) : null));
-  const accentColor = (imageUrl ? peekAlbumAccentColor(imageUrl) : null) ?? accent;
-  const imageBoxRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!imageUrl) {
-      setAccent(null);
-      return;
-    }
-    const cached = peekAlbumAccentColor(imageUrl);
-    if (cached) {
-      setAccent(cached);
-      return;
-    }
-    let cancelled = false;
-    void extractAlbumAccentColor(imageUrl).then((color) => {
-      if (!cancelled && color) setAccent(color);
-    }).catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [imageUrl]);
-
-  useEffect(() => {
-    const node = imageBoxRef.current;
-    if (!node) return;
-    if (!playing) {
-      node.style.setProperty("--month-pulse", "0");
-      return;
-    }
-    return subscribeSoundtrackPulse((pulse) => {
-      node.style.setProperty("--month-pulse", pulse.toFixed(3));
+export function MonthItem({ month, imageUrl, name, artist, scrobbles, rounded, onClick, onMouseEnter, onMouseLeave, layout = "grid" }: MonthItemProps) {
+  const handleMouseLeave = (event: { currentTarget: HTMLDivElement }) => {
+    if (!onMouseLeave) return;
+    const item = event.currentTarget;
+    window.requestAnimationFrame(() => {
+      if (item.matches(":hover")) return;
+      onMouseLeave();
     });
-  }, [playing]);
+  };
 
   return (
     <div
-      className={classNames(styles.monthItem, layout === "list" && styles.monthItemList, layout === "list" && onClick && styles.interactive)}
+      className={classNames(styles.monthItem, onClick && styles.interactiveMonth, layout === "list" && styles.monthItemList, layout === "list" && onClick && styles.interactive)}
       onMouseEnter={onMouseEnter}
-      onMouseLeave={onMouseLeave}
+      onMouseLeave={handleMouseLeave}
       onClick={layout === "list" ? onClick : undefined}
       onKeyDown={
         layout === "list" && onClick
@@ -77,13 +47,10 @@ export function MonthItem({ month, imageUrl, name, artist, scrobbles, rounded, o
     >
       <div className={styles.monthName}>{month}</div>
       <div
-        ref={imageBoxRef}
         className={classNames(styles.imageBox, {
           [styles.rounded]: rounded,
           [styles.interactive]: Boolean(onClick),
-          [styles.playing]: Boolean(playing),
         })}
-        style={playing ? ({ "--month-accent": accentColor ?? "255, 255, 255", "--month-pulse": "0" } as CSSProperties) : undefined}
         onClick={layout === "list" ? undefined : onClick}
         onKeyDown={
           layout !== "list" && onClick

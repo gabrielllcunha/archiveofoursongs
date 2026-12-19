@@ -78,7 +78,7 @@
   align-items: center;
   z-index: 2;
   width: 100%;
-  max-width: 1120px;
+  max-width: 1240px;
   margin: 0 auto;
   gap: 2.25rem;
   position: relative;
@@ -280,7 +280,7 @@
 .monthsGrid {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
-  gap: 28px 12px;
+  gap: 36px 18px;
   margin-top: 8px;
 
   @media (max-width: 1024px) {

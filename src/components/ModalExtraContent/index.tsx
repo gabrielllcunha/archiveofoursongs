@@ -1255,7 +1255,7 @@ export function ModalExtraContent({
                     <div className={styles.soundtrackPlayer}>
                       <div
                         key={soundtrackPageKey}
-                        className={`${styles.soundtrackIsland}${islandPlaying ? ` ${styles.soundtrackIslandLive}` : ""}${islandAccentColor ? "" : ` ${styles.soundtrackIslandPending}`}`}
+                        className={`${styles.soundtrackIsland}${islandAccentColor ? "" : ` ${styles.soundtrackIslandPending}`}`}
                         style={{ "--island-accent": islandAccentColor ?? "255, 255, 255" } as CSSProperties}
                       >
                         <button
