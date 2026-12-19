@@ -92,7 +92,9 @@ export function Dialog({
                     })}
                 />
                 <RadixDialog.Content
-                    className={classNames(styles.content, contentClassName)}
+                    className={classNames(styles.content, contentClassName, {
+                        [styles.initialConfigContent]: initialConfig,
+                    })}
                     onOpenAutoFocus={onOpenAutoFocus}
                     onPointerDownOutside={(event) => {
                         if (blockDismiss || shouldBlockOutsideDismiss(event, allowClose)) {

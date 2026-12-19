@@ -16,9 +16,14 @@ body {
 }
 
 body, input, textarea, select, button {
-  font: 400 1rem "Nunito", sans-serif;
+  font: 400 1rem var(--font-sans);
   background-color: var(--color-background);
   color: var(--color-foreground);
+}
+
+h1, h2, .font-display {
+  font-family: var(--font-display);
+  font-weight: 500;
 }
 
 button {
@@ -43,7 +48,7 @@ a {
 }
 
 .radix-themes {
-  font: 400 1rem "Nunito", sans-serif;
+  font: 400 1rem var(--font-sans);
   color: var(--color-foreground);
   background-color: transparent;
 }

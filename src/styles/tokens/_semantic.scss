@@ -1,6 +1,9 @@
 // Semantic tokens — use these in components and styles.
 
 :root {
+  --font-sans: "Outfit", sans-serif;
+  --font-display: "Fraunces", serif;
+
   /* ── Core brand ───────────────────────────────────────── */
   --color-background: var(--palette-gray-950);
   --color-foreground: var(--palette-gray-100);
@@ -75,30 +78,13 @@
   --color-toast-warning-title: rgba(255, 228, 196, 0.96);
   --color-toast-error-title: rgba(255, 210, 208, 0.96);
 
-  /* ── Tab ambient gradients (HomePage) ─────────────────── */
-  --color-accent-albums-gradient-1-start: rgba(var(--palette-purple-300-rgb), 0.8);
-  --color-accent-albums-gradient-1-mid: rgba(var(--palette-purple-700-rgb), 0.85);
-  --color-accent-albums-gradient-1-end: rgba(var(--palette-purple-700-rgb), 0.32);
-
-  --color-accent-albums-gradient-2-start: rgba(var(--palette-teal-300-rgb), 0.8);
-  --color-accent-albums-gradient-2-mid: rgba(var(--palette-teal-500-rgb), 0.85);
-  --color-accent-albums-gradient-2-end: rgba(var(--palette-teal-500-rgb), 0.3);
-
-  --color-accent-artists-gradient-1-start: rgba(var(--palette-coral-400-rgb), 0.8);
-  --color-accent-artists-gradient-1-mid: rgba(var(--palette-red-500-rgb), 0.85);
-  --color-accent-artists-gradient-1-end: rgba(var(--palette-red-500-rgb), 0.3);
-
-  --color-accent-artists-gradient-2-start: rgba(var(--palette-lime-300-rgb), 0.8);
-  --color-accent-artists-gradient-2-mid: rgba(var(--palette-lime-500-rgb), 0.85);
-  --color-accent-artists-gradient-2-end: rgba(var(--palette-lime-500-rgb), 0.28);
-
-  --color-accent-tracks-gradient-1-start: rgba(var(--palette-orange-300-rgb), 0.8);
-  --color-accent-tracks-gradient-1-mid: rgba(var(--palette-orange-500-rgb), 0.85);
-  --color-accent-tracks-gradient-1-end: rgba(var(--palette-orange-500-rgb), 0.3);
-
-  --color-accent-tracks-gradient-2-start: rgba(var(--palette-pink-400-rgb), 0.8);
-  --color-accent-tracks-gradient-2-mid: rgba(var(--palette-pink-600-rgb), 0.85);
-  --color-accent-tracks-gradient-2-end: rgba(var(--palette-pink-600-rgb), 0.3);
+  /* ── Tab ambient washes (HomePage) ────────────────────── */
+  --color-wash-albums-a: rgba(var(--palette-purple-700-rgb), 0.16);
+  --color-wash-albums-b: rgba(var(--palette-teal-500-rgb), 0.12);
+  --color-wash-artists-a: rgba(var(--palette-coral-500-rgb), 0.14);
+  --color-wash-artists-b: rgba(var(--palette-orange-500-rgb), 0.1);
+  --color-wash-tracks-a: rgba(var(--palette-orange-500-rgb), 0.14);
+  --color-wash-tracks-b: rgba(var(--palette-pink-600-rgb), 0.1);
 
   /* ── Shadows ──────────────────────────────────────────── */
   --shadow-sm: 0 2px 4px rgba(var(--palette-black-rgb), 0.1);

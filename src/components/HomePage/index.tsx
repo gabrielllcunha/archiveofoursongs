@@ -512,7 +512,7 @@ export function HomePage() {
         ) : showLoading && dataLoadState === 'checking' ? (
           renderSpinnerLoading()
         ) : (
-          <div className={styles.monthsGrid}>
+          <div className={viewType === "list" ? styles.monthsList : styles.monthsGrid}>
             {months.map((month, monthIndex) => {
               const item = items?.find(item => item.month === month) || null;
               return (
@@ -524,6 +524,7 @@ export function HomePage() {
                   artist={item?.artist || ""}
                   scrobbles={item?.scrobbles || null}
                   rounded={name === "artists"}
+                  layout={viewType === "list" ? "list" : "grid"}
                   onClick={
                     name === "albums" && activeTab === "albums"
                       ? () => openExtraModalForAlbumMonth(monthIndex)
@@ -539,7 +540,6 @@ export function HomePage() {
                       ? () => albumPreview.handleAlbumHoverLeave(month)
                       : undefined
                   }
-                  playing={name === "albums" && activeTab === "albums" && albumPreview.previewMonth === month && albumPreview.playing && !albumPreview.paused}
                 />
               );
             })}
@@ -551,18 +551,9 @@ export function HomePage() {
 
   return (
     <>
-      <div className={styles.background}>
-        <div
-          className={`${styles.gradientWrapper} ${activeTab === "albums"
-            ? styles.albumsColors
-            : activeTab === "artists"
-              ? styles.artistsColors
-              : styles.tracksColors
-            }`}
-        >
-          <div className={styles.gradient1}></div>
-          <div className={styles.gradient2}></div>
-        </div>
+      <div className={styles.background} data-tab={activeTab}>
+        <div className={styles.atmosphere} aria-hidden />
+        <div className={styles.vignette} aria-hidden />
         <div className={styles.noiseOverlay} aria-hidden />
         {authenticatedWithLastfm && (
           <div className={styles.mainWrapper}>

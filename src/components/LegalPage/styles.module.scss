@@ -45,8 +45,10 @@
 
 .pageTitle {
   margin: 0;
-  font-size: 2rem;
-  font-weight: 700;
+  font-family: var(--font-display);
+  font-size: 2.2rem;
+  font-weight: 500;
+  letter-spacing: -0.03em;
 }
 
 .pageSubtitle {
@@ -77,8 +79,9 @@
 
 .documentTitle {
   margin: 0;
-  font-size: 1.5rem;
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-size: 1.55rem;
+  font-weight: 500;
 }
 
 .effectiveDate {

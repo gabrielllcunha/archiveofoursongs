@@ -349,14 +349,15 @@ export function ModalInitialConfig({
       <div className={styles.dialogContent}>
         {validationStep === "idle" && (
           <>
-            <span className={styles.dialogTitle}>Authorize the application to get started!</span>
+            <span className={styles.dialogTitle}>Archive of Our Songs</span>
+            <p className={styles.lede}>Your top albums, artists, and tracks, kept month by month.</p>
             {error && <div className={styles.error}>{error}</div>}
             <button
               onClick={handleAuthenticateWithLastfm}
               disabled={isLoading}
               className={styles.loginLastfm}
             >
-              {isLoading ? "Loading..." : "Log in with Last.fm"}
+              {isLoading ? "Loading..." : "Continue with Last.fm"}
             </button>
             <div className={styles.dialogDesc}>
               <LockClosedIcon />
