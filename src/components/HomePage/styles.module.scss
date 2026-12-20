@@ -227,17 +227,37 @@
   line-height: 1;
 }
 
+.shareButton {
+  &:hover {
+    background-color: transparent !important;
+  }
+}
+
+.shareIcon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  margin-right: 8px;
+}
+
+.shareLabel {
+  line-height: 1;
+}
+
 @media (max-width: 768px) {
-  .refreshLabel {
+  .refreshLabel,
+  .shareLabel {
     display: none;
   }
 
-  .refreshButton {
+  .refreshButton,
+  .shareButton {
     padding: 8px 10px !important;
     min-width: 32px;
   }
 
-  .refreshIcon {
+  .refreshIcon,
+  .shareIcon {
     margin-right: 0 !important;
   }
 }

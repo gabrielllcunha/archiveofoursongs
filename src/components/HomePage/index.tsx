@@ -1,8 +1,8 @@
 import styles from "./styles.module.scss";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CalendarIcon, DotsVerticalIcon, ListBulletIcon, UpdateIcon } from "@radix-ui/react-icons";
+import { CalendarIcon, DotsVerticalIcon, ListBulletIcon, Share1Icon, UpdateIcon } from "@radix-ui/react-icons";
 import { Album, Singer, Track, YearTopEntry } from "@/models";
-import { Button, AppFooter, MonthItem, Popover, Progress, SegmentedControl, Select, Spinner, Tabs, TabsContent, TabsList, TabsTrigger, useToast } from '@/components';
+import { Button, AppFooter, MonthItem, Popover, Progress, SegmentedControl, Select, ShareStoryModal, Spinner, Tabs, TabsContent, TabsList, TabsTrigger, useToast } from '@/components';
 import { fetchDataFromEndpoint } from "@/utils/fetchDataFromEndpoint";
 import { authenticatedFetch, onUnauthorizedSession, performUnauthorizedLogout, UnauthorizedSessionError } from "@/utils/authenticatedFetch";
 import { yearlyDataStorage, type MonthlyEntry } from '@/services/yearlyDataStorage';
@@ -15,6 +15,7 @@ import { ModalExtraContent } from "../ModalExtraContent";
 import { ModalInitialConfig } from "../ModalInitialConfig";
 import { AlbumSoundtrackHost } from "../AlbumSoundtrackHost";
 import { useAlbumSoundtrackPreview } from "../AlbumSoundtrackHost/useAlbumSoundtrackPreview";
+import type { ShareStoryKind, ShareStoryPayload } from "@/utils/shareStoryCard";
 
 type DataLoadState = 'idle' | 'checking' | 'downloading';
 
@@ -55,6 +56,7 @@ export function HomePage() {
   const stopAlbumPreview = albumPreview.stopPreview;
   const [yearSelectRevision, setYearSelectRevision] = useState(0);
   const [viewTypeMenuOpen, setViewTypeMenuOpen] = useState(false);
+  const [shareStory, setShareStory] = useState<ShareStoryPayload | null>(null);
 
   const latestSelectableYear = canAccessCurrentYear ? currentYear : defaultLatestSelectableYear;
   const effectiveEarliestYear = Math.min(earliestSelectableYear, latestSelectableYear);
@@ -116,6 +118,32 @@ export function HomePage() {
     setExtraModalPendingMonth(monthIndex);
     setExtraModalOpen(true);
   }, [albumPreview, months]);
+
+  const shareKindForTab = (tab: string): ShareStoryKind => tab === "artists" ? "artist" : tab === "tracks" ? "track" : "album";
+
+  const activeMonthItems = activeTab === "artists" ? artists : activeTab === "tracks" ? tracks : albums;
+  const canShareYearCollage = viewType === "month" && year !== currentYear && dataLoadState === "idle" && activeMonthItems.some((item) => item.name && item.imageUrl);
+
+  const openShareStory = useCallback(() => {
+    const items = months.map((month) => {
+      const item = activeMonthItems.find((entry) => entry.month === month);
+      return {
+        month,
+        name: item?.name || "",
+        artist: item && "artist" in item && typeof item.artist === "string" ? item.artist : "",
+        imageUrl: item?.imageUrl || "",
+        scrobbles: item?.scrobbles || 0,
+      };
+    });
+    if (year === currentYear || !items.some((item) => item.name && item.imageUrl)) return;
+    albumPreview.stopPreview();
+    setShareStory({
+      kind: shareKindForTab(activeTab),
+      year,
+      username: lastfmUsername,
+      items,
+    });
+  }, [activeMonthItems, activeTab, albumPreview, currentYear, lastfmUsername, months, year]);
 
   const handleViewTypeChange = (value: string) => {
     setViewType(value);
@@ -676,6 +704,19 @@ export function HomePage() {
                   <TabsTrigger value="tracks" ariaLabel="Tracks">
                     <span className={styles.tabLabel}>Tracks</span>
                   </TabsTrigger>
+                  {viewType === "month" && year !== currentYear && (
+                    <Button
+                      variant="secondary"
+                      size="small"
+                      className={styles.shareButton}
+                      onClick={openShareStory}
+                      disabled={!canShareYearCollage}
+                      ariaLabel="Share year collage"
+                    >
+                      <Share1Icon className={styles.shareIcon} aria-hidden />
+                      <span className={styles.shareLabel}>Share</span>
+                    </Button>
+                  )}
                   <Button
                     variant="secondary"
                     size="small"
@@ -750,6 +791,7 @@ export function HomePage() {
               onPlayingChange={albumPreview.setPlaying}
               onEnded={albumPreview.handleEnded}
             />
+            <ShareStoryModal payload={shareStory} onOpenChange={(open) => { if (!open) setShareStory(null); }} />
             <ModalExtraContent
               year={year}
               albums={albums}

@@ -4,6 +4,7 @@ export * from './Dialog';
 export * from './HomePage';
 export * from './InlineMarkdown';
 export * from './MonthItem';
+export * from './ShareStoryModal';
 export * from './Progress';
 export * from './SegmentedControl';
 export * from './Select';
