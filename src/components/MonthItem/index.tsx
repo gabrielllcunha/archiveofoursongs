@@ -14,14 +14,15 @@ interface MonthItemProps {
   onMouseEnter?: () => void;
   onMouseLeave?: () => void;
   layout?: "grid" | "list";
+  rank?: number;
 }
 
-export function MonthItem({ month, imageUrl, name, artist, scrobbles, rounded, onClick, onMouseEnter, onMouseLeave, layout = "grid" }: MonthItemProps) {
-  const handleMouseLeave = (event: { currentTarget: HTMLDivElement }) => {
+export function MonthItem({ month, imageUrl, name, artist, scrobbles, rounded, onClick, onMouseEnter, onMouseLeave, layout = "grid", rank }: MonthItemProps) {
+  const handleImageMouseLeave = (event: { currentTarget: HTMLDivElement }) => {
     if (!onMouseLeave) return;
-    const item = event.currentTarget;
+    const imageBox = event.currentTarget;
     window.requestAnimationFrame(() => {
-      if (item.matches(":hover")) return;
+      if (imageBox.matches(":hover")) return;
       onMouseLeave();
     });
   };
@@ -29,8 +30,6 @@ export function MonthItem({ month, imageUrl, name, artist, scrobbles, rounded, o
   return (
     <div
       className={classNames(styles.monthItem, onClick && styles.interactiveMonth, layout === "list" && styles.monthItemList, layout === "list" && onClick && styles.interactive)}
-      onMouseEnter={onMouseEnter}
-      onMouseLeave={handleMouseLeave}
       onClick={layout === "list" ? onClick : undefined}
       onKeyDown={
         layout === "list" && onClick
@@ -45,12 +44,14 @@ export function MonthItem({ month, imageUrl, name, artist, scrobbles, rounded, o
       role={layout === "list" && onClick ? "button" : undefined}
       tabIndex={layout === "list" && onClick ? 0 : undefined}
     >
-      <div className={styles.monthName}>{month}</div>
+      {layout === "list" ? <div className={styles.rank}>{rank}</div> : <div className={styles.monthName}>{month}</div>}
       <div
         className={classNames(styles.imageBox, {
           [styles.rounded]: rounded,
           [styles.interactive]: Boolean(onClick),
         })}
+        onMouseEnter={onMouseEnter}
+        onMouseLeave={handleImageMouseLeave}
         onClick={layout === "list" ? undefined : onClick}
         onKeyDown={
           layout !== "list" && onClick

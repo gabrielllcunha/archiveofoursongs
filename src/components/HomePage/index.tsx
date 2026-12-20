@@ -1,11 +1,12 @@
 import styles from "./styles.module.scss";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarIcon, DotsVerticalIcon, ListBulletIcon, UpdateIcon } from "@radix-ui/react-icons";
-import { Album, Singer, Track } from "@/models";
+import { Album, Singer, Track, YearTopEntry } from "@/models";
 import { Button, AppFooter, MonthItem, Popover, Progress, SegmentedControl, Select, Spinner, Tabs, TabsContent, TabsList, TabsTrigger, useToast } from '@/components';
 import { fetchDataFromEndpoint } from "@/utils/fetchDataFromEndpoint";
 import { authenticatedFetch, onUnauthorizedSession, performUnauthorizedLogout, UnauthorizedSessionError } from "@/utils/authenticatedFetch";
 import { yearlyDataStorage, type MonthlyEntry } from '@/services/yearlyDataStorage';
+import { yearlyTopStorage } from '@/services/yearlyTopStorage';
 import { secretPagesStorage } from '@/services/secretPagesStorage';
 import { getMonthsNeedingFetch } from '@/utils/monthlyEntryCompleteness';
 import type { YearlyDataType } from '@/services/supabaseService';
@@ -26,7 +27,11 @@ export function HomePage() {
   const [albums, setAlbums] = useState<Album[]>([]);
   const [artists, setArtists] = useState<Singer[]>([]);
   const [tracks, setTracks] = useState<Track[]>([]);
+  const [yearTopAlbums, setYearTopAlbums] = useState<YearTopEntry[]>([]);
+  const [yearTopArtists, setYearTopArtists] = useState<YearTopEntry[]>([]);
+  const [yearTopTracks, setYearTopTracks] = useState<YearTopEntry[]>([]);
   const [dataLoadState, setDataLoadState] = useState<DataLoadState>('idle');
+  const [yearTopLoadState, setYearTopLoadState] = useState<DataLoadState>('idle');
   const [fetchProgressPercent, setFetchProgressPercent] = useState(0);
   const [authenticatedWithLastfm, setAuthenticatedWithLastfm] = useState<boolean>(false);
   const [lastfmUsername, setLastfmUsername] = useState<string | null>(null);
@@ -35,6 +40,7 @@ export function HomePage() {
     "July", "August", "September", "October", "November", "December"
   ], []);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const yearTopAbortRef = useRef<AbortController | null>(null);
   const isRefreshingRef = useRef(false);
   const requestForceFullYearRefreshRef = useRef<() => void>(() => { });
   const defaultLatestSelectableYear = currentYear - 1;
@@ -114,6 +120,7 @@ export function HomePage() {
   const handleViewTypeChange = (value: string) => {
     setViewType(value);
     setViewTypeMenuOpen(false);
+    if (value === "list") albumPreview.stopPreview();
   };
 
   const buildEmptyCurrentYearEntries = useCallback((): MonthlyEntry[] => {
@@ -126,6 +133,8 @@ export function HomePage() {
       scrobbles: 0,
     }));
   }, [months]);
+
+  const emptyYearTopEntries = useMemo((): YearTopEntry[] => Array.from({ length: 10 }, () => ({ name: '', artist: '', imageUrl: '', scrobbles: 0 })), []);
 
   const fetchData = useCallback(async (
     endpoint: string,
@@ -310,33 +319,83 @@ export function HomePage() {
     }
   }, [year, months, currentYear, buildEmptyCurrentYearEntries, showToast]);
 
+  const yearTopTypeForTab = (tab: string): YearlyDataType => tab === "artists" ? "artists" : tab === "tracks" ? "songs" : "albums";
+
+  const fetchYearTop = useCallback(async (tab: string, signal: AbortSignal, forceRefresh = false) => {
+    const username = localStorage.getItem("lastfm_username");
+    if (!username) return;
+    const type = yearTopTypeForTab(tab);
+    const setter = tab === "artists" ? setYearTopArtists : tab === "tracks" ? setYearTopTracks : setYearTopAlbums;
+
+    try {
+      if (!forceRefresh) {
+        const cached = await yearlyTopStorage.getYearlyTop(username, year, type);
+        if (cached && cached.length > 0) {
+          setter(cached);
+          return;
+        }
+
+        if (year === currentYear) {
+          setter(emptyYearTopEntries);
+          return;
+        }
+      }
+
+      setYearTopLoadState("checking");
+      const entries = (await fetchDataFromEndpoint("fetch-yearly-top", { target_account: username, year, type }, signal)) as YearTopEntry[];
+      if (signal.aborted) return;
+      setter(entries);
+      await yearlyTopStorage.storeYearlyTop(username, year, type, entries);
+    } catch (error) {
+      if (error instanceof UnauthorizedSessionError) return;
+      console.error("Error fetching yearly top:", error);
+      const cached = await yearlyTopStorage.getYearlyTop(username, year, type);
+      if (cached && cached.length > 0) setter(cached);
+      if (!signal.aborted) {
+        showToast({
+          title: "Could not load yearly ranking",
+          description: "Showing saved data if available.",
+          variant: "error",
+        });
+      }
+    } finally {
+      if (!signal.aborted) setYearTopLoadState("idle");
+    }
+  }, [year, currentYear, emptyYearTopEntries, showToast]);
+
   const handleRefreshData = useCallback((forceFullYear = false) => {
     if (isRefreshingRef.current) return;
     isRefreshingRef.current = true;
     abortControllerRef.current?.abort();
+    yearTopAbortRef.current?.abort();
     abortControllerRef.current = new AbortController();
+    yearTopAbortRef.current = abortControllerRef.current;
     const { signal } = abortControllerRef.current;
     const onFinally = () => { isRefreshingRef.current = false; };
     let fetchPromise: Promise<void> | undefined;
-    switch (activeTab) {
-      case "albums":
-        fetchPromise = fetchData("fetch-albums-by-month", setAlbums, signal, true, forceFullYear);
-        break;
-      case "artists":
-        fetchPromise = fetchData("fetch-artists-by-month", setArtists, signal, true, forceFullYear);
-        break;
-      case "tracks":
-        fetchPromise = fetchData("fetch-songs-by-month", setTracks, signal, true, forceFullYear);
-        break;
-      default:
-        break;
+    if (viewType === "list") {
+      fetchPromise = fetchYearTop(activeTab, signal, true);
+    } else {
+      switch (activeTab) {
+        case "albums":
+          fetchPromise = fetchData("fetch-albums-by-month", setAlbums, signal, true, forceFullYear);
+          break;
+        case "artists":
+          fetchPromise = fetchData("fetch-artists-by-month", setArtists, signal, true, forceFullYear);
+          break;
+        case "tracks":
+          fetchPromise = fetchData("fetch-songs-by-month", setTracks, signal, true, forceFullYear);
+          break;
+        default:
+          break;
+      }
     }
     if (fetchPromise && typeof fetchPromise.finally === 'function') {
       fetchPromise.finally(onFinally);
     } else {
       onFinally();
     }
-  }, [activeTab, fetchData]);
+  }, [activeTab, fetchData, fetchYearTop, viewType]);
 
   requestForceFullYearRefreshRef.current = () => {
     handleRefreshData(true);
@@ -367,12 +426,32 @@ export function HomePage() {
     };
   }, [activeTab, year, fetchData, authenticatedWithLastfm]);
 
+  useEffect(() => {
+    setYearTopAlbums([]);
+    setYearTopArtists([]);
+    setYearTopTracks([]);
+  }, [year]);
+
+  useEffect(() => {
+    if (!authenticatedWithLastfm || viewType !== "list") return;
+    yearTopAbortRef.current?.abort();
+    yearTopAbortRef.current = new AbortController();
+    const { signal } = yearTopAbortRef.current;
+    void fetchYearTop(activeTab, signal);
+    return () => {
+      yearTopAbortRef.current?.abort();
+    };
+  }, [authenticatedWithLastfm, viewType, activeTab, year, fetchYearTop]);
+
   const applyLoggedOutState = useCallback(() => {
     setSessionStarted(false);
     setAuthenticatedWithLastfm(false);
     setAlbums([]);
     setArtists([]);
     setTracks([]);
+    setYearTopAlbums([]);
+    setYearTopArtists([]);
+    setYearTopTracks([]);
   }, []);
 
   useEffect(() => {
@@ -504,15 +583,34 @@ export function HomePage() {
   };
 
   const renderTabsContent = (name: string, items: any[]) => {
-    const showLoading = activeTab === name && dataLoadState !== 'idle';
+    const isListView = viewType === "list";
+    const showLoading = activeTab === name && (isListView ? yearTopLoadState !== "idle" : dataLoadState !== "idle");
+    const yearTopItems = name === "artists" ? yearTopArtists : name === "tracks" ? yearTopTracks : yearTopAlbums;
+    const displayedYearTopItems = yearTopItems.length > 0 ? yearTopItems : year === currentYear ? emptyYearTopEntries : yearTopItems;
     return (
       <TabsContent value={name}>
-        {showLoading && dataLoadState === 'downloading' ? (
+        {showLoading && !isListView && dataLoadState === "downloading" ? (
           renderProgressBar(name)
-        ) : showLoading && dataLoadState === 'checking' ? (
+        ) : showLoading ? (
           renderSpinnerLoading()
+        ) : isListView ? (
+          <div className={styles.monthsList}>
+            {displayedYearTopItems.map((item, index) => (
+              <MonthItem
+                key={`${item.name}-${item.artist}-${index}`}
+                month=""
+                rank={index + 1}
+                imageUrl={item.imageUrl || undefined}
+                name={item.name || ""}
+                artist={item.artist || ""}
+                scrobbles={item.scrobbles || undefined}
+                rounded={name === "artists"}
+                layout="list"
+              />
+            ))}
+          </div>
         ) : (
-          <div className={viewType === "list" ? styles.monthsList : styles.monthsGrid}>
+          <div className={styles.monthsGrid}>
             {months.map((month, monthIndex) => {
               const item = items?.find(item => item.month === month) || null;
               return (
@@ -522,9 +620,8 @@ export function HomePage() {
                   imageUrl={item?.imageUrl || undefined}
                   name={item?.name || ""}
                   artist={item?.artist || ""}
-                  scrobbles={item?.scrobbles || null}
+                  scrobbles={item?.scrobbles || undefined}
                   rounded={name === "artists"}
-                  layout={viewType === "list" ? "list" : "grid"}
                   onClick={
                     name === "albums" && activeTab === "albums"
                       ? () => openExtraModalForAlbumMonth(monthIndex)
@@ -584,7 +681,7 @@ export function HomePage() {
                     size="small"
                     className={styles.refreshButton}
                     onClick={() => handleRefreshData(false)}
-                    disabled={dataLoadState !== 'idle'}
+                    disabled={viewType === "list" ? yearTopLoadState !== "idle" : dataLoadState !== "idle"}
                     ariaLabel="Refresh Data"
                   >
                     <UpdateIcon className={styles.refreshIcon} aria-hidden />

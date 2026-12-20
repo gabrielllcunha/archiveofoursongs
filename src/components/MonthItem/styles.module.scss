@@ -25,6 +25,15 @@
   user-select: none;
 }
 
+.rank {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
 .imageBox {
   position: relative;
   width: min(172px, 100%);
@@ -164,7 +173,7 @@
 
 .monthItemList {
   display: grid;
-  grid-template-columns: 7.5rem 52px minmax(0, 1fr);
+  grid-template-columns: 2.25rem 52px minmax(0, 1fr);
   align-items: center;
   gap: 14px;
   width: 100%;
@@ -178,11 +187,6 @@
     &:hover {
       background: rgba(255, 255, 255, 0.03);
     }
-  }
-
-  .monthName {
-    margin: 0;
-    text-align: left;
   }
 
   .imageBox {
@@ -217,23 +221,7 @@
   }
 
   @media (max-width: 640px) {
-    grid-template-columns: 52px minmax(0, 1fr);
-    grid-template-areas:
-      "cover meta"
-      "cover month";
-    gap: 2px 12px;
-
-    .monthName {
-      grid-area: month;
-      font-size: 0.62rem;
-    }
-
-    .imageBox {
-      grid-area: cover;
-    }
-
-    .itemMeta {
-      grid-area: meta;
-    }
+    grid-template-columns: 1.75rem 52px minmax(0, 1fr);
+    gap: 10px;
   }
 }
