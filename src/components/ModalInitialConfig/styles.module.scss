@@ -56,6 +56,15 @@
   color: var(--color-text-secondary);
 }
 
+.browserNotice {
+  margin: 0;
+  max-width: 26rem;
+  text-align: center;
+  font-size: 0.86rem;
+  line-height: 1.45;
+  color: var(--color-text-secondary);
+}
+
 .dialogDesc {
   font-size: 0.82rem;
   font-weight: 400;

@@ -16,6 +16,11 @@ interface ModalInitialConfigProps {
 
 type ValidationStep = "idle" | "captcha" | "verifying" | "lastfm";
 
+function isEmbeddedSocialBrowser() {
+  if (typeof navigator === "undefined") return false;
+  return /Instagram|FBAN|FBAV|FB_IAB|FBIOS|Messenger|TikTok|BytedanceWebview|Line\//i.test(navigator.userAgent);
+}
+
 function loadTurnstileScript(): Promise<void> {
   return new Promise((resolve, reject) => {
     if (typeof window === "undefined") return reject(new Error("No window"));
@@ -52,6 +57,8 @@ export function ModalInitialConfig({
   const hasTurnstileConfigured = useMemo(() => isTurnstileConfiguredOnClient(), []);
 
   const [validationStep, setValidationStep] = useState<ValidationStep>("idle");
+  const [embeddedBrowser, setEmbeddedBrowser] = useState(false);
+  const [copiedSiteLink, setCopiedSiteLink] = useState(false);
   const [pendingLastfmToken, setPendingLastfmToken] = useState<string | null>(null);
   const pendingLfTokenRef = useRef<string | null>(null);
   const bootstrapLockRef = useRef(false);
@@ -249,7 +256,26 @@ export function ModalInitialConfig({
     };
   }, [authenticatedWithLastfm, finalizeSessionStarting, hasTurnstileConfigured, runBootstrap, setAuthenticatedWithLastfm]);
 
+  useEffect(() => {
+    setEmbeddedBrowser(isEmbeddedSocialBrowser());
+  }, []);
+
+  const handleCopySiteLink = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.origin + "/");
+      setCopiedSiteLink(true);
+      setError("");
+    } catch {
+      setError("Copy the link and open it in Safari or Chrome.");
+    }
+  };
+
   const handleAuthenticateWithLastfm = async () => {
+    if (embeddedBrowser) {
+      setError("Open this page in Safari or Chrome to sign in with Last.fm.");
+      return;
+    }
+
     if (!API_KEY) {
       setError("Missing API configuration");
       return;
@@ -273,7 +299,7 @@ export function ModalInitialConfig({
       const data = await response.json();
       const token = data.token;
       localStorage.setItem("lastfm_token", token);
-      window.location.href = `https://www.last.fm/api/auth/?api_key=${API_KEY}&cb=${encodeURIComponent(callbackUrl)}`;
+      window.location.href = `https://www.last.fm/api/auth/?api_key=${encodeURIComponent(API_KEY)}&cb=${encodeURIComponent(callbackUrl)}`;
     } catch (error) {
       console.error("Error during authentication:", error);
       setError("Failed to authenticate. Please try again.");
@@ -351,14 +377,25 @@ export function ModalInitialConfig({
           <>
             <span className={styles.dialogTitle}>Archive of Our Songs</span>
             <p className={styles.lede}>Your top albums, artists, and tracks, kept month by month.</p>
+            {embeddedBrowser && (
+              <p className={styles.browserNotice}>
+                Instagram and other in-app browsers cannot finish Last.fm sign-in. Open this page in Safari or Chrome, then tap Continue with Last.fm.
+              </p>
+            )}
             {error && <div className={styles.error}>{error}</div>}
-            <button
-              onClick={handleAuthenticateWithLastfm}
-              disabled={isLoading}
-              className={styles.loginLastfm}
-            >
-              {isLoading ? "Loading..." : "Continue with Last.fm"}
-            </button>
+            {embeddedBrowser ? (
+              <button onClick={() => void handleCopySiteLink()} className={styles.loginLastfm}>
+                {copiedSiteLink ? "Link copied" : "Copy link"}
+              </button>
+            ) : (
+              <button
+                onClick={handleAuthenticateWithLastfm}
+                disabled={isLoading}
+                className={styles.loginLastfm}
+              >
+                {isLoading ? "Loading..." : "Continue with Last.fm"}
+              </button>
+            )}
             <div className={styles.dialogDesc}>
               <LockClosedIcon />
               <span>This is safely done over at Last.fm</span>
